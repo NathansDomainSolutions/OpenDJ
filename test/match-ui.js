@@ -84,7 +84,9 @@ app.on('browser-window-created', (_e, win) => {
         await click(`tr[data-id="${id}"] [data-load="${d}"]`);
         await sleep(4500);
       }
-      report.saved = JSON.parse(fs.readFileSync(path.join(tmp, 'library.json'), 'utf8')).tracks.map((t) => ({ id: t.id, key: t.key, bpm: t.bpm, tuning: t.tuning }));
+      await sleep(400); // the library writes back within 250 ms
+      { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(tmp, 'library.db'), { readOnly: true });
+        report.saved = db.prepare('SELECT json FROM tracks ORDER BY seq DESC').all().map((r) => JSON.parse(r.json)).map((t) => ({ id: t.id, key: t.key, bpm: t.bpm, tuning: t.tuning })); db.close(); }
       report.loaded = { A: await deck('A'), B: await deck('B') };
 
       // Library: marks against deck A (nothing playing: the first loaded deck), sorting, Match order.

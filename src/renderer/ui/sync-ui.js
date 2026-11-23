@@ -50,11 +50,44 @@ export function setupSync() {
   group.onChange = onSyncChange;
 }
 
-/** Play / pause. A synced deck starts on the clock's beat. */
+/** Play / pause. A synced deck starts on the clock's beat — with Phrase on, on the next phrase. */
 export function togglePlay(name) {
   const deck = mixer.decks[name];
   if (deck.playing || !group.has(deck)) return deck.toggle();
-  deck.play(group.startPlan(deck) || {});
+  const plan = group.startPlan(deck) || {};
+  deck.play((phraseOn() && phrasePlan(deck)) || plan);
+}
+
+// ---------------------------------------------------------------- phrase sync
+
+export const phraseOn = () => $('#phraseBtn')?.classList.contains('on');
+
+/**
+ * Phrase Sync: the deck waits for the next phrase of the synced deck that's playing (its
+ * detected sections, or every 16 bars without them), and comes in right on it, on the beat.
+ * Returns { at, when } or null (nothing to wait for, or it's more than 64 bars away).
+ */
+export function phrasePlan(deck) {
+  const ref = [...group.members.keys()].find((d) => d !== deck && d.playing && d.grid);
+  if (!ref || !deck.grid) return null;
+  const now = mixer.ctx.currentTime;
+  const pos = ref.positionAt(now + 0.3); // at least a moment to get ready
+  const g = ref.grid;
+  const n = g.beatsPerBar || 4;
+  let next = ref.track?.phrases?.length ? ref.track.phrases.map((x) => x.start).find((x) => x > pos) : null;
+  if (next == null) next = g.posAt(Math.ceil(g.beatAt(pos) / (16 * n)) * 16 * n);
+  if (ref.loop && next >= ref.loop.end) return null; // a looping deck never gets there
+  const wait = (next - ref.positionAt(now)) / ref.speed;
+  const barSec = g.beatSeconds(pos) * n / ref.speed;
+  if (!(wait > 0) || wait > barSec * 64) return null;
+  const when = now + wait;
+  // Its cue, moved onto the clock's beat at that moment (as Sync does for an instant start).
+  const dg = deck.grid;
+  const cue = dg.beatAt(deck.pausedPos);
+  const target = group.target(deck, when);
+  let beat = cue - (cue - target - Math.round(cue - target));
+  if (dg.posAt(beat) < 0) beat += 1;
+  return { at: dg.posAt(beat), when };
 }
 
 /** A synced deck's tempo was moved by hand: the others follow. */

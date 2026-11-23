@@ -32,6 +32,7 @@
           <button data-curve="cut" role="radio" aria-checked="false">Cut</button>
         </div>
         <button class="chip snap on" id="snapBtn" aria-pressed="true" title="Snap (quantize): a dragged waveform, record or overview, pressing play, loops and beat jumps land on the beat, lined up with the other playing deck. Beats pull hardest, then ½, ¼, ⅛ and ⅟₁₆.">Snap</button>
+        <button class="chip" id="phraseBtn" aria-pressed="false" title="Phrase Sync: pressing play on a synced deck waits for the next phrase of the deck that's playing (a section change, or every 16 bars) and starts right on it. The deck counts down the bars. Press play again to cancel.">Phrase</button>
       </div>
       <div class="colorfx">
         <span class="label" title="What every channel's colour knob does (the knob under the EQ)">Colour</span>
@@ -166,28 +167,44 @@
       <button class="tab" data-tab="cc" role="tab" aria-selected="false">Search</button>
       <button class="tab" data-tab="sfx" role="tab" aria-selected="false">FX</button>
       <div class="tab-tools" data-for="library">
-        <input id="libFilter" class="field" type="search" placeholder="Filter library  ( / )" />
+        <input id="libFilter" class="field" type="search" placeholder="Search  ( / )   bpm:120-128  key:~8A  genre:house  ★4" title="Words must all appear. Also: bpm:120-128, bpm:>=124, key:8A or key:Am (key:~8A = mixes with 8A), genre:…, artist:…, rating:4 or ★4, played:0, year:2020-2023" />
         <button class="btn ghost" id="libMatch" aria-pressed="false">Match</button>
-        <button class="btn" id="addFiles">Add files</button>
-        <button class="btn ghost" id="openFolder">Open download folder</button>
+        <button class="btn" id="addMenu" aria-haspopup="menu">Add ▾</button>
+        <button class="btn ghost" id="moreMenu" aria-haspopup="menu">More ▾</button>
       </div>
       <button class="btn ghost" id="browseMax" title="Give the library / search the full window [B] (Esc to go back)">Expand ⤢</button>
     </nav>
 
     <div class="panel on" data-panel="library">
-      <div class="table-wrap">
-        <table class="lib">
-          <thead>
-            <tr title="Click a column to sort by it; again to reverse; a third time for the order tracks were added">
-              <th class="c-load">Load</th><th data-sort="title">Title</th><th data-sort="artist">Artist</th><th class="num" data-sort="bpm">BPM</th>
-              <th class="c-key" data-sort="key">Key</th><th class="num" data-sort="duration">Time</th><th>Source</th><th class="c-act"></th>
-            </tr>
-          </thead>
-          <tbody id="libBody"></tbody>
-        </table>
-        <div class="empty" id="libEmpty">
-          <p class="empty-title">Your crate is empty</p>
-          <p>Drop audio files anywhere in this window, click <b>Add files</b>, or grab Creative Commons tracks from the search tab.</p>
+      <div class="lib-layout">
+        <nav class="lib-side" id="libSide" aria-label="Library views"></nav>
+        <div class="lib-main">
+          <div class="lib-head" id="libHead"></div>
+          <div class="table-wrap" id="libScroll">
+            <div class="lib-pad" id="libPad">
+              <table class="lib">
+                <thead>
+                  <tr title="Click a column to sort by it; again to reverse; a third time for the list's own order">
+                    <th class="c-load">Load</th><th data-sort="title">Title</th><th data-sort="artist">Artist</th><th class="num" data-sort="bpm">BPM</th>
+                    <th class="c-key" data-sort="key">Key</th><th class="num" data-sort="duration">Time</th><th class="c-rate" data-sort="rating">★</th>
+                    <th class="c-genre" data-sort="genre">Genre</th><th class="num c-plays" data-sort="plays" title="Times played">Plays</th><th class="c-src">Source</th><th class="c-act"></th>
+                  </tr>
+                </thead>
+                <tbody id="libBody"></tbody>
+              </table>
+            </div>
+            <div class="empty" id="libEmpty">
+              <p class="empty-title">Your crate is empty</p>
+              <p>Drop audio files or folders anywhere in this window, use <b>Add ▾</b> (files, a folder, or your Rekordbox, Traktor or Serato collection), or grab tracks from the search tab.</p>
+            </div>
+          </div>
+          <div class="preview-bar" id="previewBar" hidden>
+            <button class="mini" id="previewStop" title="Stop the preview">■</button>
+            <span class="pv-title" id="previewTitle"></span>
+            <canvas class="pv-wave" id="previewWave" title="Click to jump"></canvas>
+            <span class="pv-time" id="previewTime">0:00</span>
+            <span class="pv-where muted small" id="previewWhere"></span>
+          </div>
         </div>
       </div>
     </div>
@@ -352,6 +369,16 @@
           <button data-bits="16" role="radio">WAV 16-bit</button><button data-bits="24" role="radio" class="on">WAV 24-bit</button>
         </div>
       </div>
+    </section>
+    <section class="set-section">
+      <h3>Sync out</h3>
+      <div class="set-grid">
+        <label for="midiOut">MIDI clock</label>
+        <select id="midiOut" class="field" title="Send 24 pulses a beat (and Start / Stop) from the deck on air to a MIDI output: drum machines, lighting desks, other software"><option value="">Off</option></select>
+        <span>OSC</span>
+        <div class="osc-row"><label><input type="checkbox" id="oscOn" /> Send beats</label> to <input id="oscHost" class="field small" size="14" aria-label="OSC host" /> : <input id="oscPort" class="field small" size="5" aria-label="OSC port" /></div>
+      </div>
+      <p class="muted small">OSC messages: <code>/oscardj/beat</code> (beat in bar, bar), <code>/oscardj/bpm</code>, <code>/oscardj/phrase</code> (intro, build, drop…), <code>/oscardj/track</code> (deck, title, artist), <code>/oscardj/playing</code>. Ableton Link isn’t built in: its library is GPL-licensed.</p>
     </section>
     <section class="set-section">
       <h3>Waveform</h3>

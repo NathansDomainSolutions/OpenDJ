@@ -12,6 +12,45 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.5.0-beta: ready for a gig
+
+### Headphones
+- **Cue in the headphones.** Every channel has a **CUE** button (pre-fader); the **Phones** knobs in the top bar blend the cue with the mix and set the level. ⚙ Settings → Headphones: a **split cable** (the mix in mono on the left, the headphones on the right), a **controller or interface** with 4+ outputs (mix on 1–2, headphones on the pair you pick), or **another device**.
+- **Preview from the library**: ▷ on a row plays the track in the headphones only.
+
+### Decks
+- **8 hot cues** with names and colours (right-click a pad). Pressed inside a loop, a pad saves the loop.
+- **Loops by hand**: In, Out, ½, 2×, reloop, and auto loops from 1 to 16 beats. **Beat jump** 1–32 beats (inside a loop, the loop moves).
+- **Slip**: loops, rolls, reverse, scratches and held hot cues carry the track on underneath. **Rev** (held; a censor with Slip), **Brake**, **Spin** back.
+- **CDJ cue**: hold Cue on the cue point to play until you let go. Tempo ranges ±6, 8, 10, 16, 50%. The deck flashes for the last 30 seconds.
+- The beat-grid tools moved into **Grid ▾** on the key row. Keys: A / S and K / L beat jump, D and ; loop, E and I headphone cue.
+
+### Effects
+- **Beat FX after the fader**, so echoes and reverbs ring out when it closes: **Echo**, Reverb and a slot you pick (**Gate, Flanger, Phaser, Ping-pong, Crush, Spiral, Roll**), each with its beat division. **Master FX** in the FX tab.
+- **Colour FX** on every channel's colour knob, picked in the top bar: Filter, Space, Dub echo, Noise, Crush.
+- **Stems**: drag across a stem for a level; **Echo out** lets a stem's last beat echo away (AI stems). The **vocal clash guard** warns when two decks on air both have singing.
+
+### Playing live
+- **Auto gain**: every track's loudness is measured (EBU R128 LUFS) and brought to a target (Settings → Playing live); channel meters are pre-fader.
+- **Record the mix** (● Rec): a WAV straight to disk (16 or 24-bit), playable even after a crash, with a **.cue and .txt tracklist** made from what was on air.
+- **Decks on air are protected**: loading over one needs Shift. The computer stays awake while a deck plays. AI stems on the processor wait until no deck plays.
+- **Live mode** (top bar): no network at all. **Crash recovery**: if the page goes down, it reloads with the decks where they were; after an unclean exit, the next start offers to restore them.
+
+### The library
+- **A real database** (SQLite, built into Node): the old library.json moves in on first start (kept as `library.json.pre-0.5`). Only the rows in view are drawn, so tens of thousands of tracks scroll smoothly.
+- **Sidebar**: Collection, **Prep**, **Suggested**, **playlists**, **smart playlists** (rules: BPM, key, genre, rating, plays, added, year, energy, length), **History** of every set, **Duplicates**, **Missing files**.
+- **Search language**: `bpm:120-128`, `key:8A`, `key:~8A` (mixes with 8A), `genre:house`, `★4`, `played:0`, `year:2020-2023`.
+- **Tags**: title, artist, album, genre, year, BPM, key, comment and rating are read on import (MP3, FLAC, Ogg, Opus, M4A, WAV, AIFF), and **written back** to MP3 and FLAC on request. Rate tracks in the ★ column.
+- **Bring your collection**: Add ▾ → **Rekordbox XML**, **Traktor collection.nml**, **Serato** (crates, plus the cues and grids Serato keeps in the files). Hot cues, loops, beat grids, ratings and playlists come along.
+- **Export for Rekordbox** (More ▾): prepare here, then let Rekordbox put it on a USB stick for club CDJs. Playlists and history also export as **M3U**.
+- **Add a folder**, **watch folders** for new music, **find moved files**, and **analyse the whole library** in the background (it pauses while a deck plays).
+
+### Better than the usual
+- **Phrases on any genre**: intro, verse, build, drop, breakdown and outro, found from how the bass, mids and highs change bar by bar, drawn along the top of the waveforms (♪ where someone sings, with AI stems). **Phrase** (top bar): a synced deck you start waits for the playing deck's next phrase and comes in right on it, counting down the bars.
+- **Suggested**: what could come next after the deck on air, by tempo, key, energy (1–10, per track) and rating, leaving out what you've played tonight; hover a row for why.
+- **Set review** (History → Review set): tempo and energy across the night, the keys in order, and every transition's measured beat gap and key fit.
+- **Sync out**: **MIDI clock** to any MIDI output and **OSC** beats, bars, phrases and tracks for lighting and visuals (Settings → Sync out). Ableton Link isn't built in: its library is GPL.
+
 ## What's new in 0.4.0-beta
 
 ### A new look: Frutiger Aero

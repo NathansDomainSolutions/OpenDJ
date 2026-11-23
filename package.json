@@ -1,14 +1,14 @@
 {
   "name": "oscardj",
   "productName": "OscarDJ",
-  "version": "0.4.0-beta",
-  "description": "A two-deck DJ app for your own music and Creative Commons tracks, with yt-dlp built in.",
+  "version": "0.5.0-beta",
+  "description": "A two- or four-deck DJ app for your own music, with headphone cueing, a real library, and yt-dlp built in.",
   "main": "src/main.js",
   "license": "MIT",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "test": "node test/analysis.test.mjs && node test/sync.test.mjs && node test/match.test.mjs && node test/engine.test.mjs && node test/app.test.cjs && node test/worker.test.mjs && node test/optimization.test.mjs && node test/sync-harness/selftest.cjs",
+    "test": "node test/analysis.test.mjs && node test/sync.test.mjs && node test/match.test.mjs && node test/engine.test.mjs && node test/pro.test.mjs && node test/library.test.mjs && node test/phrases.test.mjs && node test/app.test.cjs && node test/worker.test.mjs && node test/optimization.test.mjs && node test/sync-harness/selftest.cjs",
     "test:audio": "electron --background test/sync-harness/run.cjs",
     "test:fx": "electron test/deck-fx/entry.js out",
     "test:ui": "electron --background test/reliability.cjs",

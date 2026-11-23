@@ -173,6 +173,20 @@ function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow
     if (typeof file === 'string' && file.startsWith(recFolder())) shell.showItemInFolder(file);
   });
 
+  // ---------------------------------------------------------------- OSC out
+
+  let udp = null;
+  ipcMain.on('osc:send', (_e, { host, port, messages } = {}) => {
+    if (typeof host !== 'string' || !/^[\w.:-]{1,253}$/.test(host) || !(port >= 1 && port <= 65535) || !Array.isArray(messages)) return;
+    try {
+      udp ||= require('node:dgram').createSocket('udp4').on('error', () => {});
+      for (const m of messages.slice(0, 16)) {
+        const packet = oscPacket(m);
+        if (packet) udp.send(packet, port, host);
+      }
+    } catch {}
+  });
+
   // ---------------------------------------------------------------- crash recovery
   //
   // The page sends a snapshot of the decks every second. If the page crashes, the window
@@ -239,4 +253,27 @@ function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow
   return { live, watch, quit };
 }
 
-module.exports = { registerLive, WavWriter, writeTracklist, cueTime };
+// ---------------------------------------------------------------- OSC
+
+const oscString = (s) => {
+  const b = Buffer.from(`${s}\0`, 'utf8');
+  return Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4)]);
+};
+
+/** [address, types ('i' int, 'f' float, 's' string), ...args] → an OSC message, or null if malformed. */
+function oscPacket([address, types, ...args]) {
+  if (typeof address !== 'string' || !address.startsWith('/') || typeof types !== 'string' || types.length !== args.length || !/^[ifs]*$/.test(types)) return null;
+  const parts = [oscString(address), oscString(`,${types}`)];
+  [...types].forEach((t, i) => {
+    if (t === 's') parts.push(oscString(String(args[i]).slice(0, 512)));
+    else {
+      const b = Buffer.alloc(4);
+      if (t === 'i') b.writeInt32BE(Math.round(Number(args[i]) || 0));
+      else b.writeFloatBE(Number(args[i]) || 0);
+      parts.push(b);
+    }
+  });
+  return Buffer.concat(parts);
+}
+
+module.exports = { registerLive, WavWriter, writeTracklist, cueTime, oscPacket };

@@ -11,6 +11,9 @@ const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 const { registerLive } = require('./live-main.js');
+const { LibraryDb } = require('./library-db.js');
+const { readTags } = require('./tags.js');
+const { registerLibrary } = require('./library-main.js');
 
 const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'webm', 'aif', 'aiff'];
 
@@ -50,9 +53,10 @@ const activeDownloads = new Map();
 // Before the OscarDJ rename the data lived in "Commons DJ NoGate". Keep using that folder rather than
 // moving it: library.json stores absolute paths into it. Skipped when a test or tool set its own userData.
 const legacyData = path.join(app.getPath('appData'), 'Commons DJ NoGate');
+const hasLibrary = (dir) => ['library.db', 'library.json'].some((f) => fs.existsSync(path.join(dir, f)));
 if (app.getPath('userData') === path.join(app.getPath('appData'), app.getName())
-  && !fs.existsSync(path.join(app.getPath('userData'), 'library.json'))
-  && fs.existsSync(path.join(legacyData, 'library.json'))) {
+  && !hasLibrary(app.getPath('userData'))
+  && hasLibrary(legacyData)) {
   app.setPath('userData', legacyData);
 }
 
@@ -63,7 +67,8 @@ function initPaths() {
   paths.root = app.getPath('userData');
   paths.bin = path.join(paths.root, 'bin');
   paths.audio = path.join(paths.root, 'audio');
-  paths.library = path.join(paths.root, 'library.json');
+  paths.library = path.join(paths.root, 'library.json'); // before 0.5: the whole library in one JSON file
+  paths.db = path.join(paths.root, 'library.db');
   fs.mkdirSync(paths.bin, { recursive: true });
   fs.mkdirSync(paths.audio, { recursive: true });
 }
@@ -84,7 +89,28 @@ async function loadLibrary() {
 }
 
 let saveTimer = null;
-function saveLibrary() {
+let db = null; // LibraryDb: tracks, playlists, history
+const dirty = new Set(); // ids of tracks to write back
+
+/**
+ * Open the library database. The first time, a library.json from an older version moves in
+ * (and is kept beside it, renamed, as a backup).
+ */
+async function openLibrary() {
+  db = new LibraryDb(paths.db);
+  if (db.trackCount() === 0) {
+    await loadLibrary(); // the old file, checked as strictly as before; none: an empty library
+    if (library.tracks.length) {
+      db.putTracks(library.tracks, { oldestFirst: true });
+      await fsp.rename(paths.library, `${paths.library}.pre-0.5`).catch(() => {});
+    }
+  }
+  library = { version: 2, tracks: db.loadTracks() };
+}
+
+/** Write these tracks back soon (new ones go on top in the order given). */
+function saveLibrary(...ids) {
+  for (const id of ids) dirty.add(id);
   clearTimeout(saveTimer);
   saveTimer = setTimeout(writeLibraryNow, 250);
 }
@@ -92,22 +118,47 @@ function saveLibrary() {
 function writeLibraryNow() {
   clearTimeout(saveTimer);
   saveTimer = null;
-  const tmp = paths.library + '.tmp';
+  if (!db || !dirty.size) return;
+  const tracks = [...dirty].map(findTrack).filter(Boolean);
+  dirty.clear();
   try {
-    fs.writeFileSync(tmp, JSON.stringify(library, null, 2));
-    fs.renameSync(tmp, paths.library);
+    db.putTracks(tracks);
   } catch (err) {
     console.error('Could not save library:', err);
   }
 }
 
 // What the page may change on a track (library:update).
-const TRACK_FIELDS = ['title', 'artist', 'bpm', 'beatOffset', 'beatsPerBar', 'downbeat', 'cues', 'cueInfo', 'duration', 'key',
+const TRACK_FIELDS = ['title', 'artist', 'bpm', 'plays', 'lastPlayed', 'beatOffset', 'beatsPerBar', 'downbeat', 'cues', 'cueInfo', 'duration', 'key',
   'gridVersion', 'gridSource', 'keyVersion', 'chroma', 'tuning', 'warp', 'bpmConfidence', 'gridRms', 'variable', 'bpmAlts', 'gridPrev',
-  'lufs', 'peakDb', 'loudnessVersion', 'album', 'genre', 'year', 'comment', 'rating', 'color', 'label', 'phrases', 'phraseVersion', 'energy'];
+  'lufs', 'peakDb', 'loudnessVersion', 'phraseGrid', 'album', 'genre', 'year', 'comment', 'rating', 'color', 'label', 'phrases', 'phraseVersion', 'energy'];
 
 function findTrack(id) {
   return library.tracks.find((t) => t.id === id);
+}
+
+/** Tag fields copied onto a new track (the analysis finds tempo and key itself). */
+function trackFromTags(tags) {
+  const out = {};
+  for (const k of ['title', 'artist', 'album', 'genre', 'year', 'comment', 'rating', 'duration']) if (tags[k] != null && tags[k] !== '') out[k] = tags[k];
+  if (tags.bpm) out.tagBpm = tags.bpm;
+  if (tags.key != null) out.tagKey = tags.key;
+  // Serato's hot cues and a steady Serato grid come along: years of preparation.
+  const cues = [null, null, null, null, null, null, null, null];
+  const cueInfo = [null, null, null, null, null, null, null, null];
+  for (const c of tags.serato?.cues || []) {
+    if (c.index >= 0 && c.index < 8 && Number.isFinite(c.pos)) {
+      cues[c.index] = c.pos;
+      cueInfo[c.index] = { name: c.name || undefined, color: c.color };
+    }
+  }
+  if (cues.some((c) => c != null)) Object.assign(out, { cues, cueInfo });
+  const g = tags.serato?.grid;
+  if (g) {
+    const period = 60 / g.bpm;
+    Object.assign(out, { bpm: g.bpm, beatOffset: ((g.firstBeat % period) + period) % period, downbeat: g.firstBeat, beatsPerBar: 4, gridSource: 'user', gridFrom: 'serato' });
+  }
+  return out;
 }
 
 function newId() {
@@ -116,6 +167,13 @@ function newId() {
 
 function publicTrack(t) {
   return { ...t, missing: !fs.existsSync(t.file) };
+}
+
+const HEAVY = ['warp', 'chroma', 'gridPrev', 'bpmAlts', 'phrases'];
+function listTrack(t) {
+  const out = { ...t, missing: !fs.existsSync(t.file) };
+  for (const k of HEAVY) delete out[k];
+  return out;
 }
 
 // ---------------------------------------------------------------- yt-dlp
@@ -499,7 +557,7 @@ async function downloadTrack({ url, jobId, meta = null }) {
       },
     };
     library.tracks.unshift(track);
-    saveLibrary();
+    saveLibrary(track.id);
     send({ stage: 'done', message: 'Added to library', track: publicTrack(track) });
     return publicTrack(track);
   } catch (err) {
@@ -512,7 +570,7 @@ async function downloadTrack({ url, jobId, meta = null }) {
 
 // ---------------------------------------------------------------- local files
 
-async function importLocalFiles(filePaths) {
+async function importLocalFiles(filePaths, { onProgress } = {}) {
   const added = [];
   const existing = new Set(library.tracks.map((t) => t.file));
   for (const file of filePaths) {
@@ -531,17 +589,46 @@ async function importLocalFiles(filePaths) {
       duration: null,
       bpm: null,
       beatOffset: null,
-      cues: [null, null, null, null],
+      cues: [null, null, null, null, null, null, null, null],
       addedAt: new Date().toISOString(),
       source: { kind: 'local' },
+      ...trackFromTags(readTags(file)),
     };
     added.push(track);
+    // Big imports: let the rest of the app breathe, and say how far it's got.
+    if (added.length % 50 === 0) {
+      onProgress?.(added.length);
+      await new Promise((r) => setImmediate(r));
+    }
   }
   if (added.length) {
     library.tracks = added.slice().reverse().concat(library.tracks);
-    saveLibrary();
+    saveLibrary(...added.map((t) => t.id));
   }
   return added.map(publicTrack);
+}
+
+/** Every audio file under `dir` (following no links, skipping hidden folders), up to `limit`. */
+async function scanFolder(dir, limit = 200000) {
+  const out = [];
+  const walk = async (d, depth) => {
+    if (depth > 24 || out.length >= limit) return;
+    let entries;
+    try {
+      entries = await fsp.readdir(d, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      if (e.name.startsWith('.')) continue;
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) await walk(p, depth + 1);
+      else if (e.isFile() && AUDIO_EXTENSIONS.includes(path.extname(e.name).slice(1).toLowerCase())) out.push(p);
+      if (out.length >= limit) return;
+    }
+  };
+  await walk(dir, 0);
+  return out.sort();
 }
 
 // ---------------------------------------------------------------- AI stems (prototype)
@@ -869,14 +956,20 @@ function registerIpc() {
     return pathToFileURL(files[name]).href;
   });
 
-  ipcMain.handle('library:list', () => library.tracks.map(publicTrack));
+  // The list leaves out what only a loaded deck needs (tempo maps, note profiles, phrases):
+  // with tens of thousands of tracks that is most of the bytes. library:get has everything.
+  ipcMain.handle('library:list', () => library.tracks.map(listTrack));
+  ipcMain.handle('library:get', (_e, id) => {
+    const t = findTrack(id);
+    return t ? publicTrack(t) : null;
+  });
 
   ipcMain.handle('library:update', (_e, id, patch) => {
     const t = findTrack(id);
     if (!t || !patch || typeof patch !== 'object') return null;
     const allowed = TRACK_FIELDS;
     for (const key of allowed) if (key in patch) t[key] = patch[key];
-    saveLibrary();
+    saveLibrary(id);
     return publicTrack(t);
   });
 
@@ -892,7 +985,8 @@ function registerIpc() {
     if (!stemJobs.has(id)) await fsp.rm(stemDir(id), { recursive: true, force: true }).catch(() => {});
     const video = cachedVideo(id); // so does its music video
     if (video) await fsp.unlink(video).catch(() => {});
-    saveLibrary();
+    dirty.delete(id);
+    db?.deleteTrack(id);
     return true;
   });
 
@@ -921,7 +1015,17 @@ function registerIpc() {
     return importLocalFiles(res.filePaths);
   });
 
-  ipcMain.handle('library:importPaths', (_e, filePaths) => importLocalFiles(Array.isArray(filePaths) ? filePaths : []));
+  // Dropped files, and dropped folders with everything in them.
+  ipcMain.handle('library:importPaths', async (_e, filePaths) => {
+    const files = [];
+    for (const p of Array.isArray(filePaths) ? filePaths : []) {
+      if (typeof p !== 'string' || !path.isAbsolute(p)) continue;
+      const st = await fsp.stat(p).catch(() => null);
+      if (st?.isDirectory()) files.push(...(await scanFolder(p)));
+      else files.push(p);
+    }
+    return importLocalFiles(files);
+  });
 
   ipcMain.handle('library:openFolder', () => shell.openPath(paths.audio));
 
@@ -1021,13 +1125,14 @@ app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   initPaths();
   try {
-    await loadLibrary();
+    await openLibrary();
   } catch (err) {
     dialog.showErrorBox('Unable to open your library', `Your library could not be read. It has been left untouched.\n\n${paths.library}\n\n${err.message}`);
     app.quit();
     return;
   }
   loadPrefs();
+  registerLibrary({ ipcMain, dialog, shell, app, fs, fsp, path, getWindow: () => mainWindow, getDb: () => db, library: () => library, findTrack, saveLibrary, importLocalFiles, scanFolder, publicTrack, prefs, savePrefs, paths, AUDIO_EXTENSIONS, offline: (w) => offline(w) });
   liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs });
   registerIpc();
   createWindow();
@@ -1040,7 +1145,8 @@ app.on('before-quit', () => {
   liveCtl?.quit();
   stopGpuServer();
   for (const c of activeDownloads.values()) c.abort();
-  if (saveTimer) writeLibraryNow();
+  writeLibraryNow();
+  db?.close();
 });
 
 app.on('window-all-closed', () => {

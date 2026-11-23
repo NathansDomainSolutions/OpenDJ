@@ -6,6 +6,7 @@ import { doSync } from './sync-ui.js';
 import { renderDeckState, renderStems } from './deck.js';
 import { hideDropOverlay, importFiles } from './library.js';
 import { canLoad, applyAutoGain } from './live.js';
+import { trackEnergy, detectPhrases, markVocals, PHRASE_VERSION } from '../phrases.js';
 
 // Reading and analysis run in a worker so loading never stalls the decks. A worker that
 // fails or hangs is stopped, its jobs fail, and the next job starts a fresh one.
@@ -85,6 +86,35 @@ const keyPatch = (key) => ({ key: key ? key.key : -1, chroma: key?.chroma ?? nul
 // Loudness found by an older meter (or never) is measured again.
 const needsLoudness = (t) => t.lufs === undefined || t.loudnessVersion !== LOUDNESS_VERSION;
 
+
+/** What one analysis pass found, as a patch for the track. */
+function analysisPatch(track, buffer, { tempo, meter, key, loudness }, want) {
+  const patch = {};
+  if (!track.duration) patch.duration = buffer.duration;
+  if (want.grid) {
+    if (track.bpm) patch.gridPrev = { bpm: track.bpm, beatOffset: track.beatOffset, beatsPerBar: track.beatsPerBar, downbeat: track.downbeat };
+    Object.assign(patch, { gridVersion: ANALYSIS_VERSION, gridSource: 'auto' });
+    if (tempo) {
+      Object.assign(patch, {
+        bpm: tempo.bpm,
+        beatOffset: tempo.offset,
+        beatsPerBar: meter?.beatsPerBar ?? 4,
+        downbeat: meter ? meter.downbeat : tempo.offset,
+        bpmConfidence: tempo.confidence,
+        gridRms: tempo.gridRms,
+        variable: tempo.variable,
+        warp: tempo.warp,
+        bpmAlts: tempo.alts,
+      });
+    } else {
+      patch.bpm = 0; // analysed, no clear beat
+    }
+  }
+  if (want.key) Object.assign(patch, keyPatch(key));
+  if (want.loudness) Object.assign(patch, { lufs: loudness?.lufs ?? null, peakDb: loudness?.peak ?? null, loudnessVersion: LOUDNESS_VERSION });
+  return patch;
+}
+
 /** Load a track onto a deck. `force`: load over a deck that's on air. */
 export async function loadToDeck(name, trackId, { force = false } = {}) {
   const deck = mixer.decks[name];
@@ -120,29 +150,7 @@ export async function loadToDeck(name, trackId, { force = false } = {}) {
     const { wave, tempo, meter, key, loudness } = await analyse('prepare', mono, buffer.sampleRate, { want });
     if (!current()) return;
 
-    const patch = {};
-    if (!track.duration) patch.duration = buffer.duration;
-    if (want.grid) {
-      if (track.bpm) patch.gridPrev = { bpm: track.bpm, beatOffset: track.beatOffset, beatsPerBar: track.beatsPerBar, downbeat: track.downbeat };
-      Object.assign(patch, { gridVersion: ANALYSIS_VERSION, gridSource: 'auto' });
-      if (tempo) {
-        Object.assign(patch, {
-          bpm: tempo.bpm,
-          beatOffset: tempo.offset,
-          beatsPerBar: meter?.beatsPerBar ?? 4,
-          downbeat: meter ? meter.downbeat : tempo.offset,
-          bpmConfidence: tempo.confidence,
-          gridRms: tempo.gridRms,
-          variable: tempo.variable,
-          warp: tempo.warp,
-          bpmAlts: tempo.alts,
-        });
-      } else {
-        patch.bpm = 0; // analysed, no clear beat
-      }
-    }
-    if (want.key) Object.assign(patch, keyPatch(key));
-    if (want.loudness) Object.assign(patch, { lufs: loudness?.lufs ?? null, peakDb: loudness?.peak ?? null, loudnessVersion: LOUDNESS_VERSION });
+    const patch = analysisPatch(track, buffer, { tempo, meter, key, loudness }, want);
     if (Object.keys(patch).length) await saveTrack(track, patch);
     if (track.bpm === 0) track.bpm = null;
     if (!current()) return;
@@ -152,6 +160,7 @@ export async function loadToDeck(name, trackId, { force = false } = {}) {
     deck.load(buffer, track);
     state.knobs[name].forEach((k) => k.set(k.reset)); // gain, EQ and filter back to 12 o'clock
     applyAutoGain(name);
+    notePhrases(name, track, wave, buffer.duration);
     // A fresh load starts at normal speed; keep the slider in step.
     d.tempo.value = 0;
     deck.setRate(1);
@@ -208,6 +217,10 @@ async function loadAiStems(name, trackId) {
   for (const n of AI_STEM_NAMES) {
     if (!current()) return;
     buffers[n] = await decodeTrack(await api.stems.audioUrl(trackId, n), current);
+  }
+  // Which sections have singing in them (for the waveform, the clash guard and Suggested).
+  if (current() && track.phrases?.length && buffers.vocals && !track.phrases.some((p) => 'vocal' in p)) {
+    saveTrack(track, { phrases: markVocals(track.phrases, buffers.vocals, deck.grid, deck.duration) });
   }
   if (current()) deck.setAiStems(buffers);
 }
@@ -305,3 +318,64 @@ export async function setupAiChip() {
   const s = await render();
   if (s.runtime && !s.model && s.autoDownload) ensure();
 }
+
+// ------------------------------------------------------------------ phrases and energy
+
+/** Find a track's sections and energy once (again when its grid changes); cheap, from the waveform. */
+function notePhrases(name, track, wave, duration) {
+  const deck = mixer.decks[name];
+  const grid = deck.grid;
+  const gridKey = grid ? `${track.bpm}|${track.beatOffset}|${track.downbeat}|${track.beatsPerBar}` : '';
+  const patch = {};
+  if (grid && (track.phraseVersion !== PHRASE_VERSION || track.phraseGrid !== gridKey)) {
+    Object.assign(patch, { phrases: detectPhrases(wave, grid, duration), phraseVersion: PHRASE_VERSION, phraseGrid: gridKey });
+  }
+  if (track.energy == null) {
+    const e = trackEnergy(wave);
+    if (e) patch.energy = e;
+  }
+  if (Object.keys(patch).length) saveTrack(track, patch);
+}
+
+// ------------------------------------------------------------------ the whole library, in the background
+
+let backgroundRun = null;
+/**
+ * Analyse tracks (tempo, grid, key, loudness) without loading them on a deck, one at a time.
+ * Waits while any deck plays: decoding a song is heavy work for the page.
+ */
+export function prepareInBackground(ids, onProgress = () => {}) {
+  if (backgroundRun) return backgroundRun;
+  backgroundRun = (async () => {
+    let done = 0;
+    for (const id of ids) {
+      while (DECKS.some((n) => mixer.decks[n].playing)) await new Promise((r) => setTimeout(r, 3000));
+      try {
+        const track = await api.library.get(id);
+        if (track && !track.missing) {
+          const want = { grid: needsAnalysis(track), key: needsKey(track), loudness: needsLoudness(track) };
+          if (want.grid || want.key || want.loudness) {
+            const buffer = await decodeTrack(await api.library.audioUrl(id), () => true);
+            const channels = [];
+            for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+            const mono = channels.length === 1 ? channels[0].slice() : mixToMono(channels);
+            const result = await analyse('prepare', mono, buffer.sampleRate, { want });
+            const patch = analysisPatch(track, buffer, result, want);
+            const energy = trackEnergy(result.wave);
+            if (energy) patch.energy = energy;
+            const listed = state.tracks.find((t) => t.id === id) || track;
+            if (Object.keys(patch).length) await saveTrack(listed, patch);
+          }
+        }
+      } catch (err) {
+        console.error('Background analysis:', err);
+      }
+      onProgress(++done, ids.length);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  })().finally(() => (backgroundRun = null));
+  return backgroundRun;
+}
+
+/** Decode a file for the library's headphone preview (in the same one-at-a-time queue). */
+export const decodeForPreview = (url, current) => decodeTrack(url, current);

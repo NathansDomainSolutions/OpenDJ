@@ -93,7 +93,7 @@ const main = fs.readFileSync('src/main.js', 'utf8');
 let nextId = 0, saves = 0;
 const context = vm.createContext({ path, pathToFileURL, paths: { root: path.resolve('test-data') },
   library: { tracks: [{ id: 'existing', file: 'old.wav' }] }, AUDIO_EXTENSIONS: ['wav'],
-  newId: () => String(++nextId), publicTrack: t => t, saveLibrary: () => saves++,
+  newId: () => String(++nextId), publicTrack: t => t, saveLibrary: () => saves++, readTags: () => ({}), trackFromTags: () => ({}),
 });
 vm.runInContext(main.slice(main.indexOf('async function importLocalFiles'), main.indexOf('// ---------------------------------------------------------------- AI stems')), context);
 const abs = (name) => path.resolve('music', name); // imports take absolute paths only

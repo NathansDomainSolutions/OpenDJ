@@ -77,6 +77,14 @@ export function buildMixer() {
     store.set('snap', on ? 'on' : 'off');
   };
   snap.addEventListener('click', () => setSnap(!snapOn()));
+  const phrase = $('#phraseBtn');
+  const setPhrase = (on) => {
+    phrase.classList.toggle('on', on);
+    phrase.setAttribute('aria-pressed', String(on));
+    store.set('phraseSync', on ? 'on' : 'off');
+  };
+  phrase.addEventListener('click', () => setPhrase(!phrase.classList.contains('on')));
+  setPhrase(store.get('phraseSync') === 'on');
   setSnap(!['off', '0'].includes(store.get('snap')));
 
   // 4-deck XY pad: x = left (A, C) to right (B, D), y = top (A, B) to bottom (C, D).

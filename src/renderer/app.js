@@ -14,6 +14,8 @@ import { setupSync } from './ui/sync-ui.js';
 import { setupLive } from './ui/live.js';
 import { setupOnAir } from './ui/onair.js';
 import { loadToDeck } from './ui/load.js';
+import { setupReview } from './ui/review.js';
+import { setupClockOut } from './ui/clock-out.js';
 
 setupSync();
 DECKS.forEach(buildDeck);
@@ -33,6 +35,8 @@ setupSettings();
 setupSfx();
 setupOnAir();
 setupLive({ loadToDeck });
+setupReview();
+setupClockOut();
 DECKS.forEach((n) => {
   renderTempo(n);
   renderHotcues(n);

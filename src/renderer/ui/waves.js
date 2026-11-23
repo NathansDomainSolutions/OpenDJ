@@ -5,6 +5,7 @@ import { $, $$, mixer, DECKS, activeDecks, partnerDeck, ACCENT, INK, state, fmtT
 import { snapOn, snapDiv, snapDeck, beatGapMs } from './sync-ui.js';
 import { syncVideos } from './video.js';
 import { cueSlots } from './grid.js';
+import { PHRASE_COLORS, PHRASE_NAMES } from '../phrases.js';
 
 // Canvas sizes are observed, not read every frame: reading clientWidth forces a layout.
 const canvasSizes = new WeakMap();
@@ -202,6 +203,23 @@ function drawScrolling(name, pos) {
       }
     }
 
+    // Phrases: a coloured strip along the top, and the section's name where it starts.
+    const phrases = deck.track?.phrases;
+    if (phrases?.length) {
+      ctx.font = `600 ${9 * dpr}px ${getComputedStyle(document.body).fontFamily}`;
+      phrases.forEach((p, i) => {
+        const x0 = x(p.start);
+        const x1 = x(phrases[i + 1]?.start ?? deck.duration);
+        if (x1 < 0 || x0 > W) return;
+        ctx.fillStyle = PHRASE_COLORS[p.label] || '#888';
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(x0, 0, x1 - x0, 3 * dpr);
+        ctx.fillRect(Math.round(x0), 0, dpr, 12 * dpr);
+        ctx.globalAlpha = 1;
+        if (x0 > -60 && x1 - x0 > 30 * dpr) ctx.fillText(`${PHRASE_NAMES[p.label] || p.label}${p.vocal ? ' ♪' : ''}`, Math.max(2, x0 + 3 * dpr), 13 * dpr);
+      });
+    }
+
     // Cue + hot cues
     const marker = (time, color) => {
       const mx = Math.round(x(time));
@@ -272,6 +290,11 @@ function drawOverview(name, pos) {
     ctx.fillStyle = 'rgba(66,211,146,0.25)';
     ctx.fillRect(px(deck.loop.start), 0, Math.max(2, px(deck.loop.end) - px(deck.loop.start)), H);
   }
+  const phrases = deck.track?.phrases;
+  phrases?.forEach((p, i) => {
+    ctx.fillStyle = PHRASE_COLORS[p.label] || '#888';
+    ctx.fillRect(px(p.start), H - 3 * dpr, px(phrases[i + 1]?.start ?? deck.duration) - px(p.start), 3 * dpr);
+  });
   cueSlots(deck.track).forEach((c) => {
     if (!c) return;
     ctx.fillStyle = c.color;
@@ -353,7 +376,13 @@ export function frame() {
         const beats = Math.floor(grid.beatAt(pos) + 1e-6);
         const n = grid.beatsPerBar;
         const beat = ((beats % n) + n) % n;
-        setText(d.barpos, `bar ${Math.floor(beats / n) + 1} · ${'●'.repeat(beat + 1)}${'○'.repeat(n - 1 - beat)}`);
+        const waiting = deck.playing && deck.startTime > now + 0.05 && !deck.motion;
+        if (waiting) {
+          // Phrase Sync (or a cued start): counting down to the moment it comes in.
+          const barSec = (grid.beatSeconds(pos) * n) / deck.speed;
+          setText(d.barpos, `in ${Math.ceil((deck.startTime - now) / barSec)} bar${Math.ceil((deck.startTime - now) / barSec) === 1 ? '' : 's'}…`);
+        } else setText(d.barpos, `bar ${Math.floor(beats / n) + 1} · ${'●'.repeat(beat + 1)}${'○'.repeat(n - 1 - beat)}`);
+        d.root.classList.toggle('armed', waiting);
         // A track whose tempo wanders shows the tempo where it is.
         if (grid.warp && deck.playing) setText(d.bpmEff, deck.effectiveBpm.toFixed(1));
       } else setText(d.barpos, '');

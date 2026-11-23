@@ -21,6 +21,48 @@ contextBridge.exposeInMainWorld('cdj', {
         Array.from(files).map((f) => webUtils.getPathForFile(f)).filter(Boolean),
       ),
     openFolder: () => ipcRenderer.invoke('library:openFolder'),
+    get: (id) => ipcRenderer.invoke('library:get', id),
+    importFolder: () => ipcRenderer.invoke('library:importFolder'),
+    relocate: () => ipcRenderer.invoke('library:relocate'),
+    reveal: (id) => ipcRenderer.invoke('library:reveal', id),
+    writeTags: (id) => ipcRenderer.invoke('tags:write', id),
+    importCollection: (kind) => ipcRenderer.invoke('interop:import', kind),
+    exportRekordbox: (opts) => ipcRenderer.invoke('interop:exportRekordbox', opts),
+    exportM3u: (opts) => ipcRenderer.invoke('interop:exportM3u', opts),
+    folders: () => ipcRenderer.invoke('folders:list'),
+    addFolder: () => ipcRenderer.invoke('folders:add'),
+    removeFolder: (dir) => ipcRenderer.invoke('folders:remove', dir),
+    onProgress: (fn) => {
+      const handler = (_e, payload) => fn(payload);
+      ipcRenderer.on('library:importProgress', handler);
+      return () => ipcRenderer.removeListener('library:importProgress', handler);
+    },
+    onChanged: (fn) => {
+      const handler = (_e, payload) => fn(payload);
+      ipcRenderer.on('library:changed', handler);
+      return () => ipcRenderer.removeListener('library:changed', handler);
+    },
+  },
+  playlists: {
+    list: () => ipcRenderer.invoke('playlists:list'),
+    create: (opts) => ipcRenderer.invoke('playlists:create', opts),
+    rename: (id, name) => ipcRenderer.invoke('playlists:rename', id, name),
+    setRules: (id, rules) => ipcRenderer.invoke('playlists:setRules', id, rules),
+    remove: (id) => ipcRenderer.invoke('playlists:delete', id),
+    tracks: (id) => ipcRenderer.invoke('playlists:tracks', id),
+    add: (id, trackIds) => ipcRenderer.invoke('playlists:add', id, trackIds),
+    removeTracks: (id, trackIds) => ipcRenderer.invoke('playlists:remove', id, trackIds),
+    move: (id, trackId, beforeId) => ipcRenderer.invoke('playlists:move', id, trackId, beforeId),
+  },
+  history: {
+    addPlay: (play) => ipcRenderer.invoke('history:addPlay', play),
+    addTransition: (info) => ipcRenderer.invoke('history:addTransition', info),
+    sessions: () => ipcRenderer.invoke('history:sessions'),
+    plays: (id) => ipcRenderer.invoke('history:plays', id),
+    transitions: (id) => ipcRenderer.invoke('history:transitions', id),
+    rename: (id, name) => ipcRenderer.invoke('history:rename', id, name),
+    remove: (id) => ipcRenderer.invoke('history:delete', id),
+    current: () => ipcRenderer.invoke('history:current'),
   },
   cc: {
     search: (query) => ipcRenderer.invoke('cc:search', query),
@@ -88,6 +130,7 @@ contextBridge.exposeInMainWorld('cdj', {
       return () => ipcRenderer.removeListener('rec:error', handler);
     },
   },
+  osc: { send: (packet) => ipcRenderer.send('osc:send', packet) },
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   zoom: { get: () => webFrame.getZoomFactor(), set: (f) => webFrame.setZoomFactor(f) },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
