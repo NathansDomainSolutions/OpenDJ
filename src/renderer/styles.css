@@ -236,14 +236,10 @@ input[type='range']::-webkit-slider-runnable-track { background: var(--panel-3);
 .mini { height: 26px; padding: 0 9px; font: 500 12px/1 var(--sans); white-space: nowrap; }
 .mini.on, .mini.on:hover, .mini.tapping { background: var(--accent-soft); color: var(--accent); }
 
-.hotcues { display: grid; grid-template-columns: repeat(4, 1fr); }
+.hotcues { display: grid; grid-template-columns: repeat(8, 1fr); }
 .hc { height: 30px; color: var(--muted); font: 600 12px/1 var(--sans); }
-/* Hot cue colours match HOTCUE_COLORS in app.js. */
-.hc.set { color: var(--on-accent); }
-.hc.set[data-i='0'] { background: #ff5c6c; }
-.hc.set[data-i='1'] { background: #42d392; }
-.hc.set[data-i='2'] { background: #8b7bff; }
-.hc.set[data-i='3'] { background: #ffd24d; }
+/* Hot cue colours: --hc is set on each pad from the cue's colour (HOTCUE_COLORS in core.js by default). */
+.hc.set { color: var(--on-accent); background: var(--hc); }
 
 .loops .lp { width: 30px; height: 26px; font: 500 12px/1 var(--sans); color: var(--muted); }
 .loops .lp.on, .loops .lp.on:hover { background: var(--accent-soft); color: var(--accent); }
@@ -926,7 +922,6 @@ body.decks-4 .console:has(#mvCenter:not([hidden])) .mixer .xypad { aspect-ratio:
 /* Hot cues: an empty pad is a quiet slot; a set one is tinted in its colour with a bright edge. */
 .hc { background: color-mix(in srgb, var(--panel-2) 70%, transparent); color: var(--dim); }
 .hc.set[data-i] { background: color-mix(in srgb, var(--hc) 20%, var(--panel)); color: var(--hc); box-shadow: inset 3px 0 0 var(--hc); }
-.hc.set[data-i='0'] { --hc: #ff5c6c; } .hc.set[data-i='1'] { --hc: #42d392; } .hc.set[data-i='2'] { --hc: #8b7bff; } .hc.set[data-i='3'] { --hc: #ffd24d; }
 .hc.set[data-i]:hover { background: color-mix(in srgb, var(--hc) 30%, var(--panel)); }
 
 /* Stems: neutral chips with a dot in the deck colour while they play. */

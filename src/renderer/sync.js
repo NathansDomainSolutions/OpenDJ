@@ -292,7 +292,7 @@ export class SyncGroup {
       this.parked = false;
     }
     const ref = this.ref;
-    const free = (d) => !d.scratching && d.bendFactor === 1 && now >= d.busyUntil;
+    const free = (d) => !d.scratching && !d.motion && d.bendFactor === 1 && now >= d.busyUntil;
     // The playhead goes where the reference goes: after a seek, a hot cue or a loop wrapping,
     // the clock reads the grid there (everyone keeps their place in the beat).
     if (free(ref) && Math.abs(ref.positionAt(now) - this.playhead(now)) > 0.05) this.setRef(ref, ref.positionAt(now), now);

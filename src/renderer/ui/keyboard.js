@@ -1,13 +1,13 @@
 // Keyboard shortcuts (listed in the ? dialog).
-import { $, $$, mixer, group, DECKS, activeDecks, state, clamp } from './core.js';
+import { $, $$, mixer, group, DECKS, activeDecks, state, clamp, ui } from './core.js';
 import { hotcue, clearHotcue } from './grid.js';
 import { markPlayed } from './deck.js';
 import { togglePlay, doSync, matchTempo } from './sync-ui.js';
 
 // Per deck: keys by what they type; sync (with Shift) and hot cues also by where they sit, so Shift works with them.
 const DECK_KEYS = {
-  A: { play: 'x', cue: 'z', sync: 'c', syncCode: 'KeyC', back: 'q', fwd: 'w', hot: ['Digit1', 'Digit2', 'Digit3', 'Digit4'] },
-  B: { play: ',', cue: 'm', sync: '.', syncCode: 'Period', back: 'o', fwd: 'p', hot: ['Digit7', 'Digit8', 'Digit9', 'Digit0'] },
+  A: { play: 'x', cue: 'z', sync: 'c', syncCode: 'KeyC', back: 'q', fwd: 'w', jumpBack: 'a', jumpFwd: 's', loop: 'd', phones: 'e', hot: ['Digit1', 'Digit2', 'Digit3', 'Digit4'] },
+  B: { play: ',', cue: 'm', sync: '.', syncCode: 'Period', back: 'o', fwd: 'p', jumpBack: 'k', jumpFwd: 'l', loop: ';', phones: 'i', hot: ['Digit7', 'Digit8', 'Digit9', 'Digit0'] },
 };
 const NUDGE = 0.04; // ±4% while the key is held
 
@@ -48,9 +48,20 @@ export function setupKeyboard() {
     if (k === keys.play) {
       togglePlay(name);
       markPlayed(name);
-    } else if (k === keys.cue) deck.cue();
+    } else if (k === keys.cue) {
+      if (!e.repeat) {
+        deck.cueDown();
+        held.set(k, { endBend() {}, cueUp: () => deck.cueUp() });
+      }
+    } else if (k === keys.jumpBack || k === keys.jumpFwd) deck.beatJump((k === keys.jumpBack ? -1 : 1) * (ui[name].jumpBeats || 8));
+    else if (k === keys.loop) deck.loop ? deck.exitLoop() : deck.setLoop(4);
+    else if (k === keys.phones) {
+      deck.setCue(!deck.cueOn);
+    }
     else if (k === keys.sync || (e.shiftKey && e.code === keys.syncCode)) (e.shiftKey ? matchTempo : doSync)(name);
-    else if (hot !== -1) (e.shiftKey ? clearHotcue : hotcue)(name, hot);
+    else if (hot !== -1) {
+      if (!e.repeat) (e.shiftKey ? clearHotcue : hotcue)(name, hot);
+    }
     else if (k === keys.back || k === keys.fwd) {
       if (!held.has(k)) {
         held.set(k, deck);
@@ -94,11 +105,14 @@ export function setupKeyboard() {
   });
   window.addEventListener('keyup', (e) => {
     const k = e.key.toLowerCase();
-    held.get(k)?.endBend();
+    const h = held.get(k);
+    h?.endBend();
+    h?.cueUp?.();
     held.delete(k);
   });
   // A key released while another window has focus never reports keyup: don't leave a nudge on.
   window.addEventListener('blur', () => {
+    for (const h of held.values()) h.cueUp?.();
     held.clear();
     for (const d of Object.values(mixer.decks)) d.endBend();
   });

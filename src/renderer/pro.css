@@ -1,0 +1,110 @@
+/* The pro controls: 8 hot cues, manual loops and beat jump, slip / reverse, the beat-grid
+   pop-over, channel CUE buttons, the headphone knobs, recording, Live mode, menus and banners.
+   Loaded after aero.css: it uses the theme's variables (with plain fallbacks). */
+
+/* ------------------------------------------------------------------ deck rows */
+.hc { min-width: 0; padding: 0 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.hc.loopcue { outline: 2px dashed color-mix(in srgb, var(--hc) 70%, #fff); outline-offset: -4px; }
+.transport .spacer { flex: 1; }
+.transport .slip, .transport .rev { padding: 0 8px; }
+.mini.rev.on { background: color-mix(in srgb, var(--bad, #ff5a64) 35%, var(--panel-2)); color: var(--text); }
+.loops { gap: 4px; }
+.loops .mini { padding: 0 7px; }
+.loops .lp { width: auto; min-width: 24px; padding: 0 4px; }
+.keyrow { gap: 4px; }
+.keyrow .label { min-width: 0; }
+.keyrow .key-read { max-width: 118px; }
+.jump-size { min-width: 26px; }
+.grid-wrap { position: relative; display: inline-flex; }
+.grid-pop {
+  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 40; display: flex; align-items: center; gap: 4px; padding: 6px 8px;
+  background: var(--panel, #141417); border: 1px solid var(--line-2, rgba(255,255,255,.12)); border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); white-space: nowrap;
+}
+.grid-pop[hidden] { display: none; }
+
+/* Stem levels: a thin bar under the name; part-way levels look half lit. */
+.stem { position: relative; }
+.stem .stem-lvl { position: absolute; left: 12%; right: 12%; bottom: 3px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, var(--accent) var(--lvl, 100%), transparent var(--lvl, 100%)); opacity: 0.85; pointer-events: none; }
+.stem.off .stem-lvl { opacity: 0; }
+.stem.part { opacity: 0.85; }
+.stem-echo { padding: 0 8px; }
+.stem-echo.na { opacity: 0.55; }
+
+/* FX row: three pills, then Brake and Spin. */
+.fx-slots { display: flex; gap: 5px; flex: 1; min-width: 0; }
+.fx-slots .fx { flex: 1; }
+.fx-pick { position: relative; flex: 1; min-width: 0; border: 0; background: transparent; color: inherit; font: inherit; padding: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-shadow: inherit; }
+.fx-pick:hover { text-decoration: underline; }
+.fxrow .brake, .fxrow .spin { padding: 0 8px; }
+
+/* The deck flashes for the last 30 seconds of its track. */
+.deck.ending { animation: ending 1s ease-in-out infinite; }
+@keyframes ending {
+  0%, 100% { box-shadow: inset 0 0 0 2px transparent; }
+  50% { box-shadow: inset 0 0 0 2px var(--bad, #ff5a64), 0 0 18px color-mix(in srgb, var(--bad, #ff5a64) 40%, transparent); }
+}
+
+/* ------------------------------------------------------------------ mixer */
+.cue-btn {
+  margin-top: 4px; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--ctl-edge, var(--line-2));
+  background: var(--panel-2); color: var(--muted); font: 700 10px/1 var(--sans); letter-spacing: 0.06em;
+}
+.cue-btn.on { background: color-mix(in srgb, #ffb020 70%, var(--panel-2)); color: #2a1800; border-color: #c98400; box-shadow: 0 0 10px rgba(255, 176, 32, 0.55); }
+.clash-chip {
+  position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 20; display: flex; align-items: center; gap: 8px;
+  padding: 5px 6px 5px 12px; border-radius: 999px; background: color-mix(in srgb, var(--bad, #ff5a64) 85%, #000); color: #fff;
+  font: 600 11px/1 var(--sans); white-space: nowrap; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.clash-chip[hidden] { display: none; }
+.clash-chip .mini { height: 22px; }
+.mixer { position: relative; }
+
+/* ------------------------------------------------------------------ top bar */
+.colorfx, .phones { display: flex; align-items: center; gap: 8px; }
+.field.small { height: 26px; padding: 0 6px; font-size: 12px; }
+.phones .knob svg { width: 26px; height: 26px; }
+.phones .knob .k-label { font-size: 9px; }
+body:not(.phones-on) .phones { opacity: 0.6; }
+.chip.rec.on { background: var(--bad, #ff5a64); color: #fff; animation: recpulse 1.6s ease-in-out infinite; }
+@keyframes recpulse { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--bad, #ff5a64) 35%, transparent); } }
+#perfChip.on { background: color-mix(in srgb, var(--cc, #3ddc97) 75%, var(--panel-2)); color: #052a18; }
+body.live-mode .tab[data-tab='cc'] { opacity: 0.45; }
+
+/* ------------------------------------------------------------------ FX tab */
+.master-fx { display: flex; align-items: center; gap: 10px; padding: 10px 14px 4px; }
+.master-fx .fx-slots { max-width: 640px; }
+.master-fx { --accent: var(--b, #42b6ff); --accent-soft: color-mix(in srgb, var(--b, #42b6ff) 18%, transparent); }
+
+/* ------------------------------------------------------------------ settings */
+.set-grid .phones-multi, .set-grid .phones-device { display: none; }
+.set-grid[data-phones='multi'] .phones-multi, .set-grid[data-phones='device'] .phones-device { display: initial; }
+.rec-folder { display: flex; align-items: center; gap: 8px; min-width: 0; }
+#recFolder { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ------------------------------------------------------------------ menus and banners */
+.pop-menu {
+  position: fixed; z-index: 1000; min-width: 160px; max-width: 320px; max-height: 70vh; overflow: auto; padding: 5px;
+  background: var(--panel, #141417); color: var(--text); border: 1px solid var(--line-2, rgba(255,255,255,.12)); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); font: 12px/1.3 var(--sans);
+}
+.pm-item { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; }
+.pm-item:hover:not(:disabled) { background: var(--panel-3); }
+.pm-item:disabled { opacity: 0.45; cursor: default; }
+.pm-check { width: 12px; color: var(--accent, #8aa8ff); }
+.pm-head { padding: 6px 8px 4px; color: var(--muted); font-weight: 600; font-size: 11px; }
+.pm-sep { border: 0; border-top: 1px solid var(--line-2, rgba(255,255,255,.12)); margin: 4px 2px; }
+.pm-input { width: calc(100% - 8px); margin: 3px 4px; height: 28px; padding: 0 8px; }
+.pm-swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; padding: 6px 8px; }
+.pm-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.25); }
+.pm-swatch.on { border-color: #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.4); }
+.banner {
+  position: fixed; top: 60px; left: 50%; transform: translateX(-50%); z-index: 900; display: flex; align-items: center; gap: 10px;
+  padding: 8px 10px 8px 16px; border-radius: 14px; background: var(--panel, #141417); color: var(--text);
+  border: 1px solid var(--line-2, rgba(255,255,255,.12)); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4); font-size: 13px;
+}
+
+/* 4 decks: the rows get tight. */
+body.decks-4 .loops .lp[data-beats='16'], body.decks-4 .transport .rev { display: none; }
+body.decks-4 .hc { font-size: 10px; }
+body.decks-4 .keyrow > .label:first-child { display: none; }

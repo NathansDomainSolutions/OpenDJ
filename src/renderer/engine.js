@@ -1,12 +1,26 @@
-// Audio engine: four decks → mixer → master limiter → speakers.
+// Audio engine: four decks → mixer → master FX → limiter → speakers (and headphones).
 // Built on the Web Audio API. Tempo changes are vinyl-style (pitch follows
 // speed) unless key lock is on. Each deck runs through a deck-fx worklet
 // (key shift / key lock / stems) before its EQ.
+//
+// One channel:  sources → deck-fx → [stretch] → trim → auto gain → EQ → colour FX → (pre-fader:
+// meter, headphone cue) → fader → beat FX → crossfader → master.
+// The master:   decks + SFX → master volume → master beat FX → limiter → out (speakers, recorder, headphone mix).
 
 import { BeatGrid } from './beatgrid.js';
 import SignalsmithStretch from './lib/SignalsmithStretch.mjs';
+import { FxChain, ColorFx, roomImpulse, noiseBuffer } from './fx.js';
+
+export { FxChain } from './fx.js';
 
 const dbToGain = (db) => Math.pow(10, db / 20);
+
+// Headphone routings (Settings → Headphones):
+//  off:    the master on the output device; the cue isn't heard.
+//  split:  one output, mono master on the left, mono cue mix on the right (a Y-cable for laptops).
+//  multi:  a 4+ channel output (most DJ controllers and interfaces): master on 1–2, phones on `pair`.
+//  device: phones on a second output device.
+export const PHONES_MODES = ['off', 'split', 'multi', 'device'];
 
 export const XF_SIDE = { A: 'L', C: 'L', B: 'R', D: 'R' }; // crossfader side per deck
 
@@ -27,21 +41,52 @@ export class Mixer {
   /** `buffer` is the Settings choice: 'low' answers fastest, 'stable' gives a slow computer the most room before audio crackles. */
   constructor(buffer = 'balanced') {
     this.ctx = new AudioContext({ latencyHint: AUDIO_BUFFERS[buffer] ?? AUDIO_BUFFERS.balanced, sampleRate: 48000 });
-    this.master = this.ctx.createGain();
-    this.limiter = this.ctx.createDynamicsCompressor();
+    const ctx = this.ctx;
+    // Shared by every deck's effects: one reverb room, one noise loop, one worklet module.
+    this.impulse = roomImpulse(ctx, 2.6);
+    this.noise = noiseBuffer(ctx);
+    this.crusherReady = false;
+    this.fxWorklet = ctx.audioWorklet
+      .addModule(new URL('./fx.worklet.js', import.meta.url))
+      .then(() => (this.crusherReady = true))
+      .catch((err) => {
+        console.error('Crush and recording unavailable:', err);
+        return false;
+      });
+
+    this.master = ctx.createGain();
+    this.limiter = ctx.createDynamicsCompressor();
     this.limiter.threshold.value = -1.5;
     this.limiter.knee.value = 0;
     this.limiter.ratio.value = 20;
     this.limiter.attack.value = 0.002;
     this.limiter.release.value = 0.12;
-    this.masterAnalyser = this.ctx.createAnalyser();
+    this.masterAnalyser = ctx.createAnalyser();
     this.masterAnalyser.fftSize = 1024;
-    this.master.connect(this.limiter);
-    this.sfx = this.ctx.createGain(); // SFX pads, on top of the decks but under the limiter
+    // Master beat FX, timed from the deck on air (the UI sets masterFx.source to its lead deck).
+    this.masterFx = new FxChain(ctx, null, this);
+    this.masterFx.source = () => Object.values(this.decks || {}).find((d) => d.playing && d.grid) || null;
+    this.master.connect(this.masterFx.input);
+    this.masterFx.output.connect(this.limiter);
+    this.sfx = ctx.createGain(); // SFX pads, on top of the decks but under the limiter
     this.sfx.gain.value = 0.8;
     this.sfx.connect(this.master);
     this.limiter.connect(this.masterAnalyser);
-    this.masterAnalyser.connect(this.ctx.destination);
+    this.out = this.masterAnalyser; // the finished master: speakers, recorder and the headphone mix take it from here
+
+    // Headphones: the cue bus (every channel with its cue on, pre-fader, plus the library
+    // preview) blended with the master, at the phones level.
+    this.cueBus = ctx.createGain();
+    this.phonesCue = ctx.createGain();
+    this.phonesMaster = ctx.createGain();
+    this.phones = ctx.createGain();
+    this.cueBus.connect(this.phonesCue).connect(this.phones);
+    this.out.connect(this.phonesMaster).connect(this.phones);
+    this.phonesRoute = { mode: 'off', pair: 2, deviceId: '' };
+    this.routeNodes = [];
+    this.setPhonesMix(0);
+    this.setPhonesLevel(0.8);
+    this.out.connect(ctx.destination);
 
     // Four decks always exist; the UI shows C and D in 4-deck mode. A and C sit on
     // the crossfader's left, B and D on its right.
@@ -51,6 +96,7 @@ export class Mixer {
       C: new Deck(this, 'C'),
       D: new Deck(this, 'D'),
     };
+    this.colorFx = 'filter';
     this.crossfader = 0.5;
     this.crossfaderY = null; // set in 4-deck mode (XY pad)
     this.curve = 'smooth';
@@ -82,6 +128,139 @@ export class Mixer {
     this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.01);
   }
 
+  // ---------------------------------------------------------------- headphones
+
+  /** Cue / master blend in the headphones: 0 = cue only, 1 = master only (equal power in between). */
+  setPhonesMix(m) {
+    this.phonesMixValue = Math.max(0, Math.min(1, m));
+    const t = this.ctx.currentTime;
+    this.phonesCue.gain.setTargetAtTime(Math.cos((this.phonesMixValue * Math.PI) / 2), t, 0.01);
+    this.phonesMaster.gain.setTargetAtTime(Math.sin((this.phonesMixValue * Math.PI) / 2), t, 0.01);
+  }
+
+  setPhonesLevel(v) {
+    this.phonesLevel = Math.max(0, Math.min(1.5, v));
+    this.phones.gain.setTargetAtTime(this.phonesLevel * this.phonesLevel, this.ctx.currentTime, 0.01);
+  }
+
+  /** How many channels the output device takes (2 for most; 4 or more for controllers and interfaces). */
+  get maxChannels() {
+    return this.ctx.destination.maxChannelCount || 2;
+  }
+
+  /**
+   * Route the master and the headphones: { mode: PHONES_MODES, pair (first phones channel,
+   * 0-based, for multi), deviceId (for device) }. Throws if the output can't do it.
+   */
+  async setPhonesRoute(route) {
+    const r = { ...this.phonesRoute, ...route };
+    if (!PHONES_MODES.includes(r.mode)) throw new Error(`Unknown headphone mode ${r.mode}`);
+    if (r.mode === 'multi' && this.maxChannels < r.pair + 2) {
+      throw new Error(`This output has ${this.maxChannels} channels; the headphones need channels ${r.pair + 1}–${r.pair + 2}.`);
+    }
+    const ctx = this.ctx;
+    const dest = ctx.destination;
+    // Take the old routing apart.
+    try {
+      this.out.disconnect(dest);
+    } catch {}
+    for (const n of this.routeNodes) n.disconnect();
+    this.routeNodes = [];
+    try {
+      this.phones.disconnect();
+    } catch {}
+    if (this.phonesEl) {
+      this.phonesEl.pause();
+      this.phonesEl.srcObject = null;
+      this.phonesEl = null;
+    }
+    const keep = (...nodes) => (this.routeNodes.push(...nodes), nodes[0]);
+
+    if (r.mode === 'off' || r.mode === 'device') {
+      dest.channelCount = 2;
+      dest.channelInterpretation = 'speakers';
+      this.out.connect(dest);
+    } else if (r.mode === 'split') {
+      // Mono master left, mono headphones right.
+      dest.channelCount = 2;
+      dest.channelInterpretation = 'discrete';
+      const merge = keep(ctx.createChannelMerger(2));
+      const mono = () => keep(Object.assign(ctx.createGain(), { channelCount: 1, channelCountMode: 'explicit', channelInterpretation: 'speakers' }));
+      const m = mono();
+      const p = mono();
+      this.out.connect(m).connect(merge, 0, 0);
+      this.phones.connect(p).connect(merge, 0, 1);
+      merge.connect(dest);
+    } else if (r.mode === 'multi') {
+      const n = this.maxChannels;
+      dest.channelCount = n;
+      dest.channelInterpretation = 'discrete';
+      const merge = keep(ctx.createChannelMerger(n));
+      const ms = keep(ctx.createChannelSplitter(2));
+      const ps = keep(ctx.createChannelSplitter(2));
+      this.out.connect(ms);
+      ms.connect(merge, 0, 0);
+      ms.connect(merge, 1, 1);
+      this.phones.connect(ps);
+      ps.connect(merge, 0, r.pair);
+      ps.connect(merge, 1, r.pair + 1);
+      merge.connect(dest);
+    }
+    if (r.mode === 'device') {
+      // A second output device: the phones mix leaves the graph as a stream and plays there.
+      const stream = keep(ctx.createMediaStreamDestination());
+      this.phones.connect(stream);
+      const el = new Audio();
+      el.srcObject = stream.stream;
+      if (r.deviceId) await el.setSinkId(r.deviceId);
+      await el.play();
+      this.phonesEl = el;
+    }
+    this.phonesRoute = r;
+    return r;
+  }
+
+  // ---------------------------------------------------------------- recording
+
+  /** Start sending the master to `onChunk({ l, r })` (Float32Arrays, ~¼ s each). */
+  async startRecording(onChunk) {
+    if (!(await this.fxWorklet)) throw new Error('Recording is unavailable on this computer.');
+    if (!this.recNode) {
+      this.recNode = new AudioWorkletNode(this.ctx, 'recorder', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit' });
+      const silent = this.ctx.createGain();
+      silent.gain.value = 0;
+      this.out.connect(this.recNode).connect(silent).connect(this.ctx.destination); // pulled by the graph, heard nowhere
+    }
+    this.recNode.port.onmessage = ({ data }) => {
+      if (data.done) this.recDone?.();
+      else onChunk(data);
+    };
+    this.recNode.port.postMessage('start');
+  }
+
+  /** Stop recording; resolves once the last block has been handed over. */
+  stopRecording() {
+    if (!this.recNode) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.recDone = resolve;
+      this.recNode.port.postMessage('stop');
+      setTimeout(resolve, 1000); // a context that's suspended never answers
+    });
+  }
+
+  // ---------------------------------------------------------------- colour FX
+
+  /** The colour effect every channel's colour knob controls (see COLOR_FX in fx.js). */
+  setColorFx(type) {
+    this.colorFx = type;
+    for (const d of Object.values(this.decks)) d.color.setType(type);
+  }
+
+  /** How much of `deck` the crowd hears through the channel fader and crossfader (0..1). */
+  audible(deck) {
+    return deck.playing ? deck.faderLevel * (deck.xfLevel ?? 1) : 0;
+  }
+
   setCrossfader(x) {
     this.crossfader = Math.min(1, Math.max(0, x));
     this.applyCrossfader();
@@ -110,6 +289,7 @@ export class Mixer {
     for (const d of Object.values(this.decks)) {
       const x = XF_SIDE[d.name] === 'L' ? l : r;
       const y = d.name === 'A' || d.name === 'B' ? top : bottom; // A B on top, C D below
+      d.xfLevel = x * y;
       d.xfade.gain.setTargetAtTime(x * y, t, 0.005);
     }
   }
@@ -123,6 +303,8 @@ export class Deck {
     const ctx = this.ctx;
 
     this.trim = ctx.createGain();
+    this.auto = ctx.createGain(); // auto gain: evens out tracks mastered at different loudness
+    this.autoDb = 0;
     this.low = ctx.createBiquadFilter();
     this.low.type = 'lowshelf';
     this.low.frequency.value = 220;
@@ -133,29 +315,30 @@ export class Deck {
     this.high = ctx.createBiquadFilter();
     this.high.type = 'highshelf';
     this.high.frequency.value = 3800;
-    this.hp = ctx.createBiquadFilter();
-    this.hp.type = 'highpass';
-    this.hp.frequency.value = 10;
-    this.hp.Q.value = 0.9;
-    this.lp = ctx.createBiquadFilter();
-    this.lp.type = 'lowpass';
-    this.lp.frequency.value = 22000;
-    this.lp.Q.value = 0.9;
+    this.color = new ColorFx(ctx, this, mixer);
+    this.pre = ctx.createGain(); // the channel before its fader: meter and headphone cue
+    this.cueSend = ctx.createGain();
+    this.cueSend.gain.value = 0;
+    this.cueOn = false;
     this.fader = ctx.createGain();
+    this.faderLevel = 1;
     this.xfade = ctx.createGain();
-    this.analyser = ctx.createAnalyser();
+    this.xfLevel = 1;
+    this.analyser = ctx.createAnalyser(); // pre-fader level, for the channel meter
     this.analyser.fftSize = 1024;
 
-    this.trim.connect(this.low);
+    this.trim.connect(this.auto).connect(this.low);
     this.low.connect(this.mid);
     this.mid.connect(this.high);
-    this.high.connect(this.hp);
-    this.hp.connect(this.lp);
-    this.fxChain = new FxChain(ctx, this);
-    this.lp.connect(this.fxChain.input);
-    this.fxChain.output.connect(this.fader);
-    this.fader.connect(this.analyser);
-    this.fader.connect(this.xfade);
+    this.high.connect(this.color.input);
+    this.color.output.connect(this.pre);
+    this.pre.connect(this.analyser);
+    this.pre.connect(this.cueSend).connect(mixer.cueBus);
+    this.fxChain = new FxChain(ctx, this, mixer); // after the fader, so echoes and reverbs ring out when it closes
+    this.fxChain.rollHook = (on, beats) => (on ? this.startRoll(beats) : this.endRoll());
+    this.pre.connect(this.fader);
+    this.fader.connect(this.fxChain.input);
+    this.fxChain.output.connect(this.xfade);
     this.xfade.connect(mixer.master);
 
     this.buffer = null;
@@ -171,6 +354,12 @@ export class Deck {
     this.pausedPos = 0;
     this.cuePoint = 0;
     this.loop = null; // { start, end, beats }
+    this.loopIn = null; // a loop's start, set with Loop In, waiting for Loop Out
+    this.slip = false; // slip mode: loops, reverse, scratches and held hot cues return to where the track would be
+    this.slipAnchor = null; // { pos, time } while a slip is running
+    this.motion = null; // a scripted move (brake, spin back, reverse): { t0, pos0, v0, a, t1 }
+    this.reversing = false;
+    this.quantize = true; // loops and jumps land on the beat (the UI's Snap)
     this.listeners = new Set();
 
     this.fx = null; // deck-fx worklet node, once loaded
@@ -185,10 +374,26 @@ export class Deck {
     this.bus.connect(this.trim);
     this.aiStems = null; // { drums, bass, other, vocals } AudioBuffers
     this.aiGains = {};
+    this.aiPre = {}; // where each stem's source plays in, before its level
+    this.stemEcho = {}; // per stem: a delay that always holds its last moments, for Echo out
     for (const n of AI_STEM_NAMES) {
+      this.aiPre[n] = ctx.createGain();
       this.aiGains[n] = ctx.createGain();
-      this.aiGains[n].connect(this.bus);
+      this.aiPre[n].connect(this.aiGains[n]).connect(this.bus);
+      const e = { feed: ctx.createGain(), delay: ctx.createDelay(4), filter: ctx.createBiquadFilter(), fb: ctx.createGain(), ret: ctx.createGain() };
+      e.delay.delayTime.value = 0.375;
+      e.filter.type = 'highpass';
+      e.filter.frequency.value = 150;
+      e.fb.gain.value = 0;
+      e.ret.gain.value = 0;
+      this.aiPre[n].connect(e.feed).connect(e.delay).connect(e.filter).connect(e.fb).connect(e.delay);
+      e.filter.connect(e.ret).connect(this.bus);
+      this.stemEcho[n] = e;
     }
+    // The vocals' level as heard, for the vocal clash guard.
+    this.vocalMeter = ctx.createAnalyser();
+    this.vocalMeter.fftSize = 512;
+    this.aiGains.vocals.connect(this.vocalMeter);
     this.sources = []; // all running sources (1, or 4 with AI stems)
   }
 
@@ -225,6 +430,7 @@ export class Deck {
   /** Hand on the record: playback stops, the scratch voice follows scratchTo(). Returns whether it was playing. */
   scratchStart() {
     const wasPlaying = this.playing;
+    if (wasPlaying) this.slipStart();
     this.pause();
     this.scratching = true;
     this.sendScratchBuffer();
@@ -243,6 +449,12 @@ export class Deck {
     this.scratching = false;
     this.scratchNode?.port.postMessage({ type: 'stop' });
     if (this.loop && (this.pausedPos < this.loop.start || this.pausedPos >= this.loop.end)) this.loop = null;
+    if (resume && this.slipAnchor) {
+      // Slip: the track carried on underneath the scratch; pick it up there.
+      this.pausedPos = this.slipShadow();
+      this.slipAnchor = null;
+    }
+    this.slipAnchor = null;
     if (resume) this.play();
     else this.emit('seek');
   }
@@ -369,6 +581,36 @@ export class Deck {
     this.emit('stems');
   }
 
+  /**
+   * Echo out one stem (AI stems only): the stem goes off and its last ¾ beat repeats away.
+   * Returns false (and just switches the stem off) without AI stems.
+   */
+  echoOutStem(stem) {
+    const names = { vocals: ['vocals'], drums: ['drums'], instruments: ['bass', 'other'] }[stem];
+    if (!names) return false;
+    if (!this.aiStems || !this.playing) {
+      this.setStem(stem, 0);
+      return false;
+    }
+    const t = this.ctx.currentTime + 0.005;
+    const tail = Math.max(1, (this.beatSeconds || 0.5) * 0.75) * 14;
+    for (const n of names) {
+      const e = this.stemEcho[n];
+      clearTimeout(e.timer);
+      e.feed.gain.setValueAtTime(0, t); // the delay keeps what it holds…
+      e.fb.gain.setValueAtTime(0.55, t); // …and repeats it
+      e.ret.gain.setValueAtTime(0.9, t);
+      e.timer = setTimeout(() => {
+        const t2 = this.ctx.currentTime;
+        e.ret.gain.setTargetAtTime(0, t2, 0.05);
+        e.fb.gain.setValueAtTime(0, t2 + 0.3);
+        e.feed.gain.setValueAtTime(1, t2 + 0.3);
+      }, tail * 1000);
+    }
+    this.setStem(stem, 0);
+    return true;
+  }
+
   on(fn) {
     this.listeners.add(fn);
     return () => this.listeners.delete(fn);
@@ -401,6 +643,11 @@ export class Deck {
   /** Heard track position at context time t (a start scheduled after t reads as its start point). */
   positionAt(t) {
     if (!this.playing) return this.pausedPos;
+    const m = this.motion;
+    if (m && t >= m.t0) {
+      const tau = Math.min(t, m.t1) - m.t0;
+      return Math.max(0, Math.min(this.duration, m.pos0 + m.v0 * tau + 0.5 * m.a * tau * tau));
+    }
     if (t < this.startTime) return this.startPos;
     // Integrate the speed actually sent to the sources, including during a tempo change.
     let pos = this.startPos + (t - this.startTime) * this.appliedSpeed;
@@ -433,6 +680,11 @@ export class Deck {
     this.pausedPos = 0;
     this.cuePoint = track.beatOffset && track.beatOffset < 2 ? track.beatOffset : 0;
     this.loop = null;
+    this.loopIn = null;
+    this.slipAnchor = null;
+    this.motion = null;
+    this.reversing = false;
+    clearTimeout(this.motionTimer);
     // A new track starts in its own key with every stem on; key lock is a deck setting and stays.
     this.keyShift = 0;
     for (const k of STEMS) this.stems[k] = 1;
@@ -455,11 +707,15 @@ export class Deck {
 
   /** Play from track position `at`, heard from context time `when` (old sources hand over at the same instant). */
   startSource(at, when = this.ctx.currentTime + LOOKAHEAD) {
-    queueMicrotask(() => this.fxChain.syncGate());
+    if (this.motion) {
+      this.endMotion(); // a jump ends a brake, spin back or reverse
+      this.busyUntil = 0;
+    }
+    queueMicrotask(() => this.retimeFx());
     this.stopSource(when);
     // One source for the mixed track, or four (one per AI stem) started together.
     const plan = this.aiStems
-      ? AI_STEM_NAMES.map((n) => [this.aiStems[n], this.aiGains[n]])
+      ? AI_STEM_NAMES.map((n) => [this.aiStems[n], this.aiPre[n]])
       : [[this.buffer, this.bus]];
     // Read ahead by the stretcher's delay (lead = 0 without it); inside a loop, wrap into it.
     let offset = at + (this.lead || 0) * this.speed;
@@ -516,6 +772,7 @@ export class Deck {
   pause() {
     if (!this.playing) return;
     this.pausedPos = this.position;
+    this.endMotion();
     this.stopSource();
     this.playing = false;
     this.emit('state');
@@ -573,7 +830,7 @@ export class Deck {
     if (!Number.isFinite(rate) || rate <= 0) return;
     this.rate = rate;
     this.applySpeed();
-    queueMicrotask(() => this.fxChain.syncGate());
+    queueMicrotask(() => this.retimeFx());
     if (this.keyLock) this.sendFx(); // pitch correction follows the tempo
     if (!silent) this.emit('rate');
   }
@@ -632,6 +889,7 @@ export class Deck {
     return Math.abs(snapped - pos) < g.beatSeconds(pos) * 0.25 ? Math.max(0, snapped) : pos;
   }
 
+  /** An auto loop of `beats` from the beat the deck is in; the same size again exits it. */
   setLoop(beats) {
     if (!this.buffer) return;
     if (this.loop && this.loop.beats === beats) {
@@ -644,13 +902,22 @@ export class Deck {
     let start = g ? Math.max(0, g.posAt(Math.floor(g.beatAt(pos) + 1e-6))) : pos;
     if (this.loop) start = this.loop.start; // resizing keeps the start
     const end = Math.min(this.duration, g ? g.posAt(g.beatAt(start) + beats) : start + beats * 0.5);
-    if (end - start < 0.02) return;
+    this.engageLoop(start, end, beats, pos);
+  }
+
+  /**
+   * Loop from `start` to `end` (track seconds). `pos` is where the deck is (read before the
+   * loop is set: read after, it would already be wrapped into the new loop while the sources aren't).
+   */
+  engageLoop(start, end, beats, pos = this.position) {
+    if (!(end - start >= 0.02)) return false;
+    if (!this.loop && this.playing) this.slipStart();
     this.loop = { start, end, beats };
+    if (!this.rolling) this.lastLoop = this.loop;
+    this.loopIn = null;
     if (this.playing) {
-      // Rebase position, then hand the loop to the running source. Use the position from before the
-      // new loop was set: read now, it would already be wrapped into the new loop while the source isn't.
       const p = pos;
-      const inside = p >= start && p < end ? p : start + ((p - start) % (end - start));
+      const inside = p >= start && p < end ? p : start + ((((p - start) % (end - start)) + (end - start)) % (end - start));
       if (inside !== p) this.startSource(inside + LOOKAHEAD * this.speed);
       else {
         this.startPos = p;
@@ -663,6 +930,7 @@ export class Deck {
       }
     }
     this.emit('loop');
+    return true;
   }
 
   exitLoop() {
@@ -675,6 +943,278 @@ export class Deck {
     }
     this.loop = null;
     this.emit('loop');
+    this.slipEnd();
+  }
+
+  /** Where a loop point or jump lands: on the nearest beat with quantize on and a grid. */
+  quantized(pos) {
+    const g = this.grid;
+    if (!this.quantize || !g) return pos;
+    return Math.max(0, g.posAt(Math.round(g.beatAt(pos))));
+  }
+
+  /** Loop In: mark the start (pressed inside a loop: a new start for it). */
+  setLoopIn() {
+    if (!this.buffer) return;
+    const at = this.quantized(this.position);
+    if (this.loop && at < this.loop.end - 0.02) return this.engageLoop(at, this.loop.end, this.beatsBetween(at, this.loop.end));
+    this.loopIn = at;
+    this.emit('loop');
+  }
+
+  /** Loop Out: close the loop from Loop In (or the loop's start) to here. */
+  setLoopOut() {
+    if (!this.buffer) return;
+    const start = this.loopIn ?? this.loop?.start;
+    if (start == null) return;
+    let end = this.quantized(this.position);
+    if (end <= start + 0.02) end = this.grid ? this.grid.posAt(this.grid.beatAt(start) + 1) : start + 0.5; // at least a beat
+    this.engageLoop(start, Math.min(end, this.duration), this.beatsBetween(start, end));
+  }
+
+  beatsBetween(a, b) {
+    const g = this.grid;
+    return g ? Math.round((g.beatAt(b) - g.beatAt(a)) * 1000) / 1000 : null;
+  }
+
+  /** Halve (0.5) or double (2) the loop, keeping its start. */
+  resizeLoop(factor) {
+    const l = this.loop;
+    if (!l) return;
+    const g = this.grid;
+    const beats = l.beats ? l.beats * factor : null;
+    if (beats != null && (beats < 1 / 32 || beats > 512)) return;
+    const end = Math.min(this.duration, g && beats ? g.posAt(g.beatAt(l.start) + beats) : l.start + (l.end - l.start) * factor);
+    this.engageLoop(l.start, end, beats);
+  }
+
+  /** Reloop: back into the last loop (or out of the current one). */
+  reloop() {
+    if (this.loop) return this.exitLoop();
+    const l = this.lastLoop;
+    if (!l) return;
+    const pos = this.position;
+    if (this.playing) this.seek(l.start);
+    this.engageLoop(l.start, l.end, l.beats, this.playing ? l.start : pos);
+    if (!this.playing) this.pausedPos = l.start;
+  }
+
+  /**
+   * Beat jump: `beats` forward (negative: back), keeping the place in the beat. Inside a loop
+   * the loop moves with it.
+   */
+  beatJump(beats) {
+    if (!this.buffer) return;
+    const g = this.grid;
+    const pos = this.position;
+    const to = g ? g.posAt(g.beatAt(pos) + beats) : pos + beats * 0.5;
+    if (this.loop) {
+      const l = this.loop;
+      const s = g ? g.posAt(g.beatAt(l.start) + beats) : l.start + beats * 0.5;
+      const e = g ? g.posAt(g.beatAt(l.end) + beats) : l.end + beats * 0.5;
+      if (s < 0 || e > this.duration) return;
+      this.loop = { ...l, start: s, end: e };
+    }
+    if (to < 0 || to >= this.duration) return;
+    this.seek(to);
+  }
+
+  // ---------------------------------------------------------------- slip
+
+  setSlip(on) {
+    this.slip = !!on;
+    if (!this.slip) this.slipAnchor = null;
+    this.emit('slip');
+  }
+
+  /** A slip-able move starts: remember where the track is, so it can carry on underneath. */
+  slipStart(force = false) {
+    if ((!this.slip && !force) || this.slipAnchor || !this.playing) return;
+    this.slipAnchor = { pos: this.position, time: this.ctx.currentTime };
+  }
+
+  /** Where the track would be now, had the move not happened. */
+  slipShadow(t = this.ctx.currentTime) {
+    const a = this.slipAnchor;
+    return a ? Math.min(this.duration, a.pos + (t - a.time) * this.rate) : null;
+  }
+
+  /** The move is over: pick the track up where it would have been. */
+  slipEnd() {
+    if (!this.slipAnchor) return;
+    const shadow = this.slipShadow();
+    this.slipAnchor = null;
+    if (this.loop && (shadow < this.loop.start || shadow >= this.loop.end)) this.loop = null;
+    if (this.playing && !this.reversing) this.seek(shadow);
+    else if (!this.playing) this.pausedPos = shadow;
+    this.emit('slip');
+  }
+
+  /** Roll: loop the last `beats` (from the current beat) while held; letting go slips back. */
+  startRoll(beats) {
+    if (!this.playing || !this.buffer) return;
+    const g = this.grid;
+    const pos = this.position;
+    if (!this.rolling) this.slipStart(true);
+    this.rolling = true;
+    const start = g ? Math.max(0, g.posAt(Math.floor(g.beatAt(pos) / beats + 1e-6) * beats)) : pos;
+    const end = g ? g.posAt(g.beatAt(start) + beats) : start + beats * 0.5;
+    this.loop = null; // a fresh loop, not a resize
+    this.engageLoop(start, Math.min(end, this.duration), beats, pos);
+  }
+
+  endRoll() {
+    if (!this.rolling) return;
+    this.rolling = false;
+    if (this.loop) for (const s of this.sources) s.loop = false;
+    this.loop = null;
+    this.emit('loop');
+    this.slipEnd();
+  }
+
+  // ---------------------------------------------------------------- scripted moves
+
+  /** Stop a brake, spin back or reverse that's running. */
+  endMotion() {
+    clearTimeout(this.motionTimer);
+    if (this.motion?.voice) this.scratchNode?.port.postMessage({ type: 'stop' });
+    this.motion = null;
+    this.reversing = false;
+  }
+
+  /** Play backwards from here (the scratch voice runs the record in reverse). Off: forwards again (or back to the slip point). */
+  setReverse(on) {
+    if (on === this.reversing || !this.buffer) return;
+    if (on) {
+      if (!this.playing || !this.scratchNode) return;
+      this.slipStart();
+      const t0 = this.ctx.currentTime + LOOKAHEAD;
+      const pos0 = this.positionAt(t0);
+      if (this.loop) this.exitLoopQuiet();
+      this.stopSource(t0);
+      this.sendScratchBuffer();
+      this.scratchNode.port.postMessage({ type: 'run', pos: pos0, vel: -this.speed, at: t0 });
+      this.motion = { t0, pos0, v0: -this.speed, a: 0, t1: Infinity, voice: true };
+      this.reversing = true;
+      this.busyUntil = Infinity;
+      this.emit('reverse');
+      return;
+    }
+    const pos = this.position;
+    this.endMotion();
+    this.busyUntil = 0;
+    if (this.slipAnchor) {
+      const shadow = this.slipShadow();
+      this.slipAnchor = null;
+      this.startSource(shadow + LOOKAHEAD * this.rate);
+    } else this.startSource(pos);
+    this.emit('reverse');
+    this.emit('seek');
+  }
+
+  exitLoopQuiet() {
+    for (const s of this.sources) s.loop = false;
+    this.loop = null;
+    this.emit('loop');
+  }
+
+  /** Vinyl brake: slow to a stop over `beats` beats, then pause there. */
+  brake(beats = 2) {
+    if (!this.playing || this.motion || !this.sources.length) return;
+    const dur = Math.max(0.15, (this.beatSeconds || 0.5) * beats);
+    const t0 = this.ctx.currentTime + 0.01;
+    const v0 = this.speed;
+    const pos0 = this.positionAt(t0);
+    if (this.loop) this.exitLoopQuiet();
+    for (const s of this.sources) {
+      s.playbackRate.cancelScheduledValues(t0);
+      s.playbackRate.setValueAtTime(v0, t0);
+      s.playbackRate.linearRampToValueAtTime(0.0001, t0 + dur);
+    }
+    this.motion = { t0, pos0, v0, a: -v0 / dur, t1: t0 + dur };
+    this.busyUntil = t0 + dur;
+    this.emit('motion');
+    this.motionTimer = setTimeout(() => this.finishMotion(), (t0 + dur - this.ctx.currentTime) * 1000 + 10);
+  }
+
+  /** Spin back: the record is flung backwards and runs down, then the deck stops there. */
+  spinBack(beats = 2) {
+    if (!this.playing || this.motion || !this.scratchNode) return;
+    const dur = Math.max(0.3, (this.beatSeconds || 0.5) * beats);
+    const t0 = this.ctx.currentTime + LOOKAHEAD;
+    const pos0 = this.positionAt(t0);
+    const v0 = -3 * this.speed;
+    if (this.loop) this.exitLoopQuiet();
+    this.stopSource(t0);
+    this.sendScratchBuffer();
+    this.scratchNode.port.postMessage({ type: 'run', pos: pos0, vel: v0, accel: -v0 / dur, at: t0 });
+    this.motion = { t0, pos0, v0, a: -v0 / dur, t1: t0 + dur, voice: true };
+    this.busyUntil = Infinity;
+    this.emit('motion');
+    this.motionTimer = setTimeout(() => this.finishMotion(), (t0 + dur - this.ctx.currentTime) * 1000 + 10);
+  }
+
+  /** A brake or spin back has run down: the deck is paused where it ended. */
+  finishMotion() {
+    const m = this.motion;
+    if (!m) return;
+    const pos = this.positionAt(m.t1);
+    this.endMotion();
+    this.stopSource();
+    this.playing = false;
+    this.busyUntil = 0;
+    this.pausedPos = pos;
+    this.emit('state');
+  }
+
+  // ---------------------------------------------------------------- CDJ cue
+
+  /**
+   * Cue pressed: playing → back to the cue point and stop; paused on the cue point → play for
+   * as long as it's held (cueUp ends it); paused elsewhere → this is the new cue point.
+   */
+  cueDown() {
+    if (!this.buffer) return;
+    if (!this.playing && Math.abs(this.pausedPos - this.cuePoint) < 0.02) {
+      this.play();
+      this.cuePreviewing = true;
+      this.emit('cue');
+      return;
+    }
+    this.cue();
+  }
+
+  cueUp() {
+    if (!this.cuePreviewing) return;
+    this.cuePreviewing = false;
+    if (!this.playing) return;
+    this.pause();
+    this.seek(this.cuePoint);
+    this.emit('cue');
+  }
+
+  // ---------------------------------------------------------------- headphones and gain
+
+  /** This channel in the headphones (pre-fader). */
+  setCue(on) {
+    this.cueOn = !!on;
+    this.cueSend.gain.setTargetAtTime(this.cueOn ? 1 : 0, this.ctx.currentTime, 0.01);
+    this.emit('cueMonitor');
+  }
+
+  /** Auto gain in dB (from the track's loudness; 0 = off). */
+  setAutoGain(db) {
+    this.autoDb = Number.isFinite(db) ? Math.max(-15, Math.min(12, db)) : 0;
+    this.auto.gain.setTargetAtTime(dbToGain(this.autoDb), this.ctx.currentTime, 0.05);
+  }
+
+  /** Effects that follow the tempo: re-time them (play, seek, tempo changes). */
+  retimeFx() {
+    this.fxChain.sync?.() ?? this.fxChain.syncGate?.();
+    this.color?.retime?.();
+    const b = this.grid ? this.beatSeconds : 0.5;
+    const echo = Math.min(3.9, Math.max(0.05, (b > 0.05 && b < 3 ? b : 0.5) * 0.75));
+    for (const e of Object.values(this.stemEcho || {})) e.delay.delayTime.setTargetAtTime(echo, this.ctx.currentTime, 0.05);
   }
 
   /** Dip the deck for ~4 ms around a jump (e.g. key lock re-anchoring) so it doesn't click. */
@@ -725,169 +1265,17 @@ export class Deck {
 
   setFader(v) {
     // Slight curve so the fader feels even to the ear.
+    this.faderLevel = v * v;
     this.fader.gain.setTargetAtTime(v * v, this.ctx.currentTime, 0.01);
   }
 
-  /** One-knob filter: -1 = low-pass closed, 0 = off, +1 = high-pass closed. */
+  /** The colour knob: -1 … 0 (off) … +1 (see ColorFx; Filter by default: low-pass left, high-pass right). */
   setFilter(x) {
-    const t = this.ctx.currentTime;
-    if (x < -0.02) {
-      const f = 22000 * Math.pow(150 / 22000, -x);
-      this.lp.frequency.setTargetAtTime(f, t, 0.01);
-      this.hp.frequency.setTargetAtTime(10, t, 0.01);
-    } else if (x > 0.02) {
-      const f = 10 * Math.pow(6000 / 10, x);
-      this.hp.frequency.setTargetAtTime(f, t, 0.01);
-      this.lp.frequency.setTargetAtTime(22000, t, 0.01);
-    } else {
-      this.lp.frequency.setTargetAtTime(22000, t, 0.01);
-      this.hp.frequency.setTargetAtTime(10, t, 0.01);
-    }
+    this.color.set(x);
   }
 }
 
 const frac = (x) => x - Math.floor(x);
-
-// ---------------------------------------------------------------- deck effects
-
-/**
- * Per-deck effects after the EQ and filter: gate → flanger → reverb.
- *  • Gate: beat-synced tremolo. A soft square wave opens the volume on every
- *    step (¼, ⅛ or ⅟₁₆ note) and dips it in between; amount = how deep.
- *  • Flanger: a 1–5 ms swept delay with feedback, mixed in; amount = mix + feedback.
- *  • Reverb: a generated 2.6 s room tail, mixed in; amount = wet level. The tail
- *    rings out naturally when it's switched off.
- * Every change glides (setTargetAtTime), so toggling and sliding never click.
- */
-export class FxChain {
-  constructor(ctx, deck) {
-    this.ctx = ctx;
-    this.deck = deck;
-    this.input = ctx.createGain();
-    this.output = ctx.createGain();
-    this.state = {
-      gate: { on: false, amount: 0.7, div: 2 }, // div: steps per beat (1 = ¼, 2 = ⅛, 4 = ⅟₁₆)
-      flanger: { on: false, amount: 0.5 },
-      reverb: { on: false, amount: 0.4 },
-    };
-
-    // Gate: gain = 1 − depth·(1 − wave)/2, where wave swings −1..1 and is +1 (open) on the step.
-    this.gate = ctx.createGain();
-    this.gateDepth = ctx.createGain(); // scales the oscillator into the gain
-    this.gateDepth.gain.value = 0;
-    this.gateDepth.connect(this.gate.gain);
-    // A soft square from odd sine harmonics: open (+1) for the first half of each step,
-    // starting right on the step, closed for the second half. Tapered so the edges don't click.
-    const n = 8;
-    const real = new Float32Array(n * 2);
-    const imag = new Float32Array(n * 2);
-    for (let k = 1; k < n * 2; k += 2) imag[k] = (4 / (Math.PI * k)) * Math.cos((Math.PI * k) / (4 * n));
-    this.gateWave = ctx.createPeriodicWave(real, imag, { disableNormalization: true });
-    this.gateOsc = null;
-
-    // Flanger: dry + (delay ← LFO, with feedback) · wet.
-    this.flDry = ctx.createGain();
-    this.flWet = ctx.createGain();
-    this.flWet.gain.value = 0;
-    this.flDelay = ctx.createDelay(0.02);
-    this.flDelay.delayTime.value = 0.003;
-    this.flFeedback = ctx.createGain();
-    this.flFeedback.gain.value = 0;
-    this.flLfo = ctx.createOscillator();
-    this.flLfo.frequency.value = 0.25;
-    const sweep = ctx.createGain();
-    sweep.gain.value = 0.002; // ±2 ms around 3 ms
-    this.flLfo.connect(sweep).connect(this.flDelay.delayTime);
-    this.flLfo.start();
-    this.flMix = ctx.createGain();
-
-    // Reverb: dry + convolver · wet.
-    this.rvDry = ctx.createGain();
-    this.rvWet = ctx.createGain();
-    this.rvWet.gain.value = 0;
-    this.rv = ctx.createConvolver();
-    this.rv.buffer = roomImpulse(ctx, 2.6);
-
-    this.input.connect(this.gate);
-    this.gate.connect(this.flDry).connect(this.flMix);
-    this.gate.connect(this.flDelay);
-    this.flDelay.connect(this.flFeedback).connect(this.flDelay);
-    this.flDelay.connect(this.flWet).connect(this.flMix);
-    this.flMix.connect(this.rvDry).connect(this.output);
-    this.flMix.connect(this.rv).connect(this.rvWet).connect(this.output);
-  }
-
-  /** Turn an effect on or off and/or set its amount (0..1) or the gate's rate. */
-  set(name, patch) {
-    const gate = this.state.gate;
-    const resync = name === 'gate' && ((patch.on ?? gate.on) !== gate.on || (patch.div ?? gate.div) !== gate.div);
-    Object.assign(this.state[name], patch);
-    this.apply();
-    if (resync) this.syncGate();
-  }
-
-  apply() {
-    const t = this.ctx.currentTime;
-    const glide = (param, v) => param.setTargetAtTime(v, t, 0.03);
-    const { gate, flanger, reverb } = this.state;
-    const depth = gate.on ? gate.amount : 0;
-    glide(this.gate.gain, 1 - depth / 2);
-    glide(this.gateDepth.gain, depth / 2);
-    const fl = flanger.on ? flanger.amount : 0;
-    glide(this.flWet.gain, fl * 0.8);
-    glide(this.flDry.gain, 1 - fl * 0.25); // keeps the overall level even as the mix rises
-    glide(this.flFeedback.gain, fl * 0.7);
-    const rv = reverb.on ? reverb.amount : 0;
-    glide(this.rvWet.gain, rv * 0.9);
-    glide(this.rvDry.gain, 1 - rv * 0.3);
-  }
-
-  /**
-   * (Re)start the gate's oscillator so it opens exactly on the next step of the
-   * beat grid, at the current tempo. Called on play, seek and tempo changes.
-   */
-  syncGate() {
-    const d = this.deck;
-    const g = this.state.gate;
-    const grid = d.grid;
-    if (!g.on || !d.playing || !grid) {
-      if (!g.on && this.gateOsc) {
-        this.gateOsc.stop(this.ctx.currentTime + 0.1); // after the depth has glided to 0
-        this.gateOsc = null;
-      }
-      return;
-    }
-    const pos = d.position;
-    const step = grid.beatSeconds(pos) / g.div; // track seconds per gate step
-    const next = grid.posAt(Math.ceil(grid.beatAt(pos) * g.div) / g.div);
-    // The deck-fx node ahead of the gate delays the audio: open on the step as heard.
-    const when = this.ctx.currentTime + (next - pos) / d.rate + d.fxDelay;
-    const osc = this.ctx.createOscillator();
-    osc.setPeriodicWave(this.gateWave);
-    osc.frequency.value = d.rate / step; // steps per real second
-    osc.connect(this.gateDepth);
-    osc.onended = () => osc.disconnect();
-    osc.start(when);
-    this.gateOsc?.stop(when); // hand over exactly on the step
-    this.gateOsc = osc;
-  }
-}
-
-/** A decaying stereo noise burst: a simple, smooth room for the reverb. */
-function roomImpulse(ctx, seconds) {
-  const len = Math.floor(ctx.sampleRate * seconds);
-  const b = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const data = b.getChannelData(ch);
-    let lp = 0;
-    for (let i = 0; i < len; i++) {
-      const t = i / len;
-      lp += 0.35 * (Math.random() * 2 - 1 - lp); // darker, less hissy
-      data[i] = lp * Math.pow(1 - t, 3.2) * (i < 64 ? i / 64 : 1);
-    }
-  }
-  return b;
-}
 
 /** Peak level in dBFS from an analyser. */
 export function peakDb(analyser, scratch) {

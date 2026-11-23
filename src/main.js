@@ -3,13 +3,14 @@
 // The renderer never touches the filesystem or spawns processes directly;
 // everything goes through the IPC handlers below.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, safeStorage, powerSaveBlocker } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = fs.promises;
 const { spawn } = require('node:child_process');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
+const { registerLive } = require('./live-main.js');
 
 const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'webm', 'aif', 'aiff'];
 
@@ -19,6 +20,28 @@ const AUDIO_EXTENSIONS = ['mp3', 'm4a', 'aac', 'wav', 'flac', 'ogg', 'opus', 'we
 
 const paths = {};
 let mainWindow = null;
+let liveCtl = null; // recording, keep-awake, Live mode, crash recovery (live-main.js)
+let prefs = {}; // main-process settings (prefs.json): recordings folder, watched folders
+
+function loadPrefs() {
+  try {
+    prefs = JSON.parse(fs.readFileSync(path.join(paths.root, 'prefs.json'), 'utf8')) || {};
+  } catch {
+    prefs = {};
+  }
+}
+function savePrefs() {
+  try {
+    fs.writeFileSync(path.join(paths.root, 'prefs.json'), JSON.stringify(prefs, null, 2));
+  } catch (err) {
+    console.error('Could not save settings:', err);
+  }
+}
+
+/** Live mode: nothing goes to the network while a set is on. */
+function offline(what) {
+  if (liveCtl?.live.perf) throw new Error(`Live mode is on — ${what} is paused until you switch it off.`);
+}
 let library = { version: 1, tracks: [] };
 const activeDownloads = new Map();
 
@@ -77,6 +100,11 @@ function writeLibraryNow() {
     console.error('Could not save library:', err);
   }
 }
+
+// What the page may change on a track (library:update).
+const TRACK_FIELDS = ['title', 'artist', 'bpm', 'beatOffset', 'beatsPerBar', 'downbeat', 'cues', 'cueInfo', 'duration', 'key',
+  'gridVersion', 'gridSource', 'keyVersion', 'chroma', 'tuning', 'warp', 'bpmConfidence', 'gridRms', 'variable', 'bpmAlts', 'gridPrev',
+  'lufs', 'peakDb', 'loudnessVersion', 'album', 'genre', 'year', 'comment', 'rating', 'color', 'label', 'phrases', 'phraseVersion', 'energy'];
 
 function findTrack(id) {
   return library.tracks.find((t) => t.id === id);
@@ -677,6 +705,9 @@ function stopGpuServer() {
 function startGpuServer(gpu) {
   const script = process.env.CDJ_FAKE_STEMS_GPU || path.join(__dirname, 'stems-gpu.py').replace('app.asar', 'app.asar.unpacked'); // the fake is for tests
   const proc = spawn(gpu.python, [script, '--serve', gpu.modelDir, gpu.vocalModel, gpu.splitModel], { windowsHide: true });
+  try {
+    require('node:os').setPriority(proc.pid, 10); // below the app: the decks come first
+  } catch {}
   const server = { proc, job: null, idle: null, tail: '' };
   let buffered = '';
   proc.stdout.on('data', (d) => {
@@ -744,6 +775,10 @@ function separateStems(id, left, right) {
   };
   stemQueue = stemQueue.then(async () => {
     try {
+      // On the processor a separation takes every core it can get: while a deck plays it waits
+      // (the graphics card doesn't compete with the audio, so it carries on).
+      while (!gpu && liveCtl?.live.playing) await new Promise((r) => setTimeout(r, 2000));
+      if (!findTrack(id)) throw new Error('Track not found');
       if (!gpu) onCpu();
       else {
         try {
@@ -839,8 +874,7 @@ function registerIpc() {
   ipcMain.handle('library:update', (_e, id, patch) => {
     const t = findTrack(id);
     if (!t || !patch || typeof patch !== 'object') return null;
-    const allowed = ['title', 'artist', 'bpm', 'beatOffset', 'beatsPerBar', 'downbeat', 'cues', 'duration', 'key',
-      'gridVersion', 'gridSource', 'keyVersion', 'chroma', 'tuning', 'warp', 'bpmConfidence', 'gridRms', 'variable', 'bpmAlts', 'gridPrev'];
+    const allowed = TRACK_FIELDS;
     for (const key of allowed) if (key in patch) t[key] = patch[key];
     saveLibrary();
     return publicTrack(t);
@@ -866,7 +900,10 @@ function registerIpc() {
     const t = findTrack(id);
     return { available: t?.source?.kind === 'web' && !!t.source.url, cached: !!cachedVideo(id) };
   });
-  ipcMain.handle('video:get', (_e, id) => fetchVideo(id));
+  ipcMain.handle('video:get', (_e, id) => {
+    if (!cachedVideo(id)) offline('fetching music videos');
+    return fetchVideo(id);
+  });
 
   ipcMain.handle('library:readAudio', async (_e, id) => {
     const t = findTrack(id);
@@ -888,14 +925,26 @@ function registerIpc() {
 
   ipcMain.handle('library:openFolder', () => shell.openPath(paths.audio));
 
-  ipcMain.handle('cc:search', (_e, query) => searchCreativeCommons(query));
+  ipcMain.handle('cc:search', (_e, query) => {
+    offline('search');
+    return searchCreativeCommons(query);
+  });
 
-  ipcMain.handle('cc:download', (_e, url, jobId) => downloadTrack({ url, jobId }));
+  ipcMain.handle('cc:download', (_e, url, jobId) => {
+    offline('downloading');
+    return downloadTrack({ url, jobId });
+  });
 
   ipcMain.handle('spotify:hasKeys', () => !!readSpotifyKeys());
   ipcMain.handle('spotify:setKeys', (_e, id, secret) => saveSpotifyKeys(id, secret));
-  ipcMain.handle('spotify:search', (_e, query) => searchSpotify(query));
-  ipcMain.handle('spotify:download', (_e, result, jobId) => downloadSpotify(result, jobId));
+  ipcMain.handle('spotify:search', (_e, query) => {
+    offline('search');
+    return searchSpotify(query);
+  });
+  ipcMain.handle('spotify:download', (_e, result, jobId) => {
+    offline('downloading');
+    return downloadSpotify(result, jobId);
+  });
 
   ipcMain.handle('cc:cancel', (_e, jobId) => {
     activeDownloads.get(jobId)?.abort();
@@ -914,6 +963,7 @@ function registerIpc() {
   });
 
   ipcMain.handle('ytdlp:update', async () => {
+    offline('updating yt-dlp');
     const out = await runYtdlp(['-U']);
     return out.trim().split(/\r?\n/).pop();
   });
@@ -955,6 +1005,7 @@ function createWindow() {
     },
   });
   mainWindow.on('closed', () => (mainWindow = null));
+  liveCtl?.watch(mainWindow);
   mainWindow.loadFile(path.join(__dirname, 'renderer', 'index.html'));
   if (background) mainWindow.once('ready-to-show', () => mainWindow.showInactive());
 
@@ -976,6 +1027,8 @@ app.whenReady().then(async () => {
     app.quit();
     return;
   }
+  loadPrefs();
+  liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs });
   registerIpc();
   createWindow();
   app.on('activate', () => {
@@ -984,6 +1037,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('before-quit', () => {
+  liveCtl?.quit();
   stopGpuServer();
   for (const c of activeDownloads.values()) c.abort();
   if (saveTimer) writeLibraryNow();

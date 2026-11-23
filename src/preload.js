@@ -69,6 +69,25 @@ contextBridge.exposeInMainWorld('cdj', {
       return () => ipcRenderer.removeListener('video:progress', handler);
     },
   },
+  live: {
+    setPerf: (on) => ipcRenderer.invoke('live:setPerf', on),
+    setPlaying: (on) => ipcRenderer.send('live:playing', on),
+    snapshot: (json) => ipcRenderer.send('session:snapshot', json),
+    recover: () => ipcRenderer.invoke('session:recover'),
+  },
+  rec: {
+    folder: () => ipcRenderer.invoke('rec:folder'),
+    chooseFolder: () => ipcRenderer.invoke('rec:chooseFolder'),
+    start: (opts) => ipcRenderer.invoke('rec:start', opts),
+    chunk: (l, r) => ipcRenderer.send('rec:chunk', l, r),
+    stop: (opts) => ipcRenderer.invoke('rec:stop', opts),
+    show: (file) => ipcRenderer.invoke('rec:show', file),
+    onError: (fn) => {
+      const handler = (_e, msg) => fn(msg);
+      ipcRenderer.on('rec:error', handler);
+      return () => ipcRenderer.removeListener('rec:error', handler);
+    },
+  },
   toggleFullscreen: () => ipcRenderer.invoke('window:toggleFullscreen'),
   zoom: { get: () => webFrame.getZoomFactor(), set: (f) => webFrame.setZoomFactor(f) },
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),

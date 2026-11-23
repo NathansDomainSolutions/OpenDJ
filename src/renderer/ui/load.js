@@ -1,10 +1,11 @@
 // Loading a track onto a deck: decode, analyse (in a worker), and AI stems in the background.
 import { AI_STEM_NAMES } from '../engine.js';
-import { mixToMono, ANALYSIS_VERSION, KEY_VERSION } from '../analysis.js';
+import { mixToMono, ANALYSIS_VERSION, KEY_VERSION, LOUDNESS_VERSION } from '../analysis.js';
 import { api, $, mixer, DECKS, activeDecks, state, toast, cleanErr, ui, saveTrack } from './core.js';
 import { doSync } from './sync-ui.js';
 import { renderDeckState, renderStems } from './deck.js';
 import { hideDropOverlay, importFiles } from './library.js';
+import { canLoad, applyAutoGain } from './live.js';
 
 // Reading and analysis run in a worker so loading never stalls the decks. A worker that
 // fails or hangs is stopped, its jobs fail, and the next job starts a fresh one.
@@ -81,11 +82,19 @@ const needsKey = (t) => t.key == null || t.keyVersion !== KEY_VERSION;
 // What's stored of a key reading: key (-1 = analysed, no clear key), the notes played, and the tuning.
 const keyPatch = (key) => ({ key: key ? key.key : -1, chroma: key?.chroma ?? null, tuning: key?.tuning ?? 0, keyVersion: KEY_VERSION });
 
-export async function loadToDeck(name, trackId) {
+// Loudness found by an older meter (or never) is measured again.
+const needsLoudness = (t) => t.lufs === undefined || t.loudnessVersion !== LOUDNESS_VERSION;
+
+/** Load a track onto a deck. `force`: load over a deck that's on air. */
+export async function loadToDeck(name, trackId, { force = false } = {}) {
   const deck = mixer.decks[name];
-  const track = state.tracks.find((t) => t.id === trackId);
-  if (!track) return;
-  if (track.missing) return toast('That file is missing — it may have been moved or deleted.', 'error');
+  const listed = state.tracks.find((t) => t.id === trackId);
+  if (!listed) return;
+  if (listed.missing) return toast('That file is missing — it may have been moved or deleted.', 'error');
+  if (!canLoad(name, force)) return;
+  // The library list is slim (no tempo maps or note profiles): the deck gets the whole track.
+  const full = api.library.get ? await api.library.get(trackId).catch(() => null) : null;
+  const track = full ? Object.assign(listed, full) : listed;
 
   const d = ui[name];
   // A newer load onto this deck supersedes this one at its next step.
@@ -104,11 +113,11 @@ export async function loadToDeck(name, trackId) {
     const channels = [];
     for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
     // The waveform, beat grid and key are all worked out in the worker, in one pass.
-    const want = { grid: needsAnalysis(track), key: needsKey(track) };
+    const want = { grid: needsAnalysis(track), key: needsKey(track), loudness: needsLoudness(track) };
     if (want.grid || want.key) d.artist.textContent = want.grid ? 'Finding the beat…' : 'Finding the key…';
     // The mono mix is handed over to the worker. A mono file's mix is the track itself: send a copy of that.
     const mono = channels.length === 1 ? channels[0].slice() : mixToMono(channels);
-    const { wave, tempo, meter, key } = await analyse('prepare', mono, buffer.sampleRate, { want });
+    const { wave, tempo, meter, key, loudness } = await analyse('prepare', mono, buffer.sampleRate, { want });
     if (!current()) return;
 
     const patch = {};
@@ -133,6 +142,7 @@ export async function loadToDeck(name, trackId) {
       }
     }
     if (want.key) Object.assign(patch, keyPatch(key));
+    if (want.loudness) Object.assign(patch, { lufs: loudness?.lufs ?? null, peakDb: loudness?.peak ?? null, loudnessVersion: LOUDNESS_VERSION });
     if (Object.keys(patch).length) await saveTrack(track, patch);
     if (track.bpm === 0) track.bpm = null;
     if (!current()) return;
@@ -141,6 +151,7 @@ export async function loadToDeck(name, trackId) {
     state.overviewImg[name] = null;
     deck.load(buffer, track);
     state.knobs[name].forEach((k) => k.set(k.reset)); // gain, EQ and filter back to 12 o'clock
+    applyAutoGain(name);
     // A fresh load starts at normal speed; keep the slider in step.
     d.tempo.value = 0;
     deck.setRate(1);

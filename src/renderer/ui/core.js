@@ -57,7 +57,7 @@ export const heardKey = (deck) => transposeKey(deck.track?.key, heardPitch(deck)
 // Canvas colours, set by the theme (see THEMES in settings.js).
 export const ACCENT = {};
 export const INK = {};
-export const HOTCUE_COLORS = ['#ff5c6c', '#42d392', '#8b7bff', '#ffd24d'];
+export const HOTCUE_COLORS = ['#ff5c6c', '#42d392', '#8b7bff', '#ffd24d', '#ff9f43', '#2ec5ff', '#ff6bd6', '#a3e635'];
 
 export const ui = {}; // per deck: its elements (see buildDeck)
 

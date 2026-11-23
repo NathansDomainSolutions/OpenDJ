@@ -941,3 +941,74 @@ export function analyzeTrack(mono, sampleRate, { key = true } = {}) {
   const meter = tempo && !tempo.warp ? detectMeter(mono, sampleRate, tempo.bpm, tempo.offset) : null;
   return { tempo, meter, key: key ? detectKey(mono, sampleRate) : undefined };
 }
+
+// ---------------------------------------------------------------- loudness
+
+/** A biquad run over a whole signal (direct form I), returning a new array. */
+function biquad(x, [b0, b1, b2, a1, a2]) {
+  const y = new Float32Array(x.length);
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) {
+    const v = x[i];
+    const out = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+    x2 = x1;
+    x1 = v;
+    y2 = y1;
+    y1 = out;
+    y[i] = out;
+  }
+  return y;
+}
+
+/** ITU-R BS.1770 K-weighting at any sample rate: a high shelf (the head) then a high-pass (RLB). */
+function kWeighting(sampleRate) {
+  let K = Math.tan((Math.PI * 1681.974450955533) / sampleRate);
+  const Vh = Math.pow(10, 3.999843853973347 / 20);
+  const Vb = Math.pow(Vh, 0.4996667741545416);
+  let Q = 0.7071752369554196;
+  let a0 = 1 + K / Q + K * K;
+  const shelf = [(Vh + (Vb * K) / Q + K * K) / a0, (2 * (K * K - Vh)) / a0, (Vh - (Vb * K) / Q + K * K) / a0, (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0];
+  K = Math.tan((Math.PI * 38.13547087602444) / sampleRate);
+  Q = 0.5003270373238773;
+  a0 = 1 + K / Q + K * K;
+  const highpass = [1, -2, 1, (2 * (K * K - 1)) / a0, (1 - K / Q + K * K) / a0];
+  return [shelf, highpass];
+}
+
+export const LOUDNESS_VERSION = 1;
+
+/**
+ * Integrated loudness (LUFS, EBU R128 gating) and sample peak (dBFS) of a track's mono mix.
+ * The mono fold-down reads 3 dB under the stereo measurement for centred material, so 3 dB is
+ * added back: what matters for auto gain is that every track is measured the same way.
+ */
+export function measureLoudness(mono, sampleRate) {
+  let peak = 0;
+  for (let i = 0; i < mono.length; i++) {
+    const v = Math.abs(mono[i]);
+    if (v > peak) peak = v;
+  }
+  const [shelf, highpass] = kWeighting(sampleRate);
+  const k = biquad(biquad(mono, shelf), highpass);
+  // 400 ms blocks every 100 ms.
+  const block = Math.round(0.4 * sampleRate);
+  const hop = Math.round(0.1 * sampleRate);
+  const powers = [];
+  if (k.length >= block) {
+    // Running sums over 100 ms hops: each block is four of them.
+    const hops = [];
+    for (let s = 0; s + hop <= k.length; s += hop) {
+      let sum = 0;
+      for (let i = s; i < s + hop; i++) sum += k[i] * k[i];
+      hops.push(sum);
+    }
+    for (let h = 0; h + 4 <= hops.length; h++) powers.push((hops[h] + hops[h + 1] + hops[h + 2] + hops[h + 3]) / (4 * hop));
+  }
+  const lufsOf = (p) => -0.691 + 10 * Math.log10(p) + 3.0103;
+  const gated = (ps) => ps.reduce((a, b) => a + b, 0) / ps.length;
+  const abs = powers.filter((p) => p > 0 && lufsOf(p) > -70);
+  if (!abs.length) return { lufs: null, peak: peak > 0 ? 20 * Math.log10(peak) : null };
+  const relGate = lufsOf(gated(abs)) - 10;
+  const rel = abs.filter((p) => lufsOf(p) > relGate);
+  return { lufs: Math.round(lufsOf(gated(rel)) * 10) / 10, peak: Math.round(20 * Math.log10(peak) * 10) / 10 };
+}

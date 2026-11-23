@@ -1,44 +1,115 @@
 // Hot cues and beat-grid fixes (÷2, ×2, Tap, Beat 1, 4/4 ↔ 3/4).
 import { mixToMono, detectMeter } from '../analysis.js';
-import { mixer, group, fmtTime, toast, ui, saveTrack } from './core.js';
+import { mixer, group, fmtTime, toast, ui, saveTrack, HOTCUE_COLORS } from './core.js';
+import { popMenu } from './menu.js';
 import { analyse } from './load.js';
 import { relink } from './sync-ui.js';
 import { renderLibrary } from './library.js';
 import { renderTempo } from './deck.js';
 
-export function renderHotcues(name) {
-  const t = mixer.decks[name].track;
-  ui[name].hotcues.forEach((btn, i) => {
-    const set = t?.cues?.[i] != null;
-    btn.classList.toggle('set', set);
-    btn.textContent = set ? `${i + 1} · ${fmtTime(t.cues[i], true)}` : String(i + 1); // the marker's spot in the track
-    btn.title = (set ? `Hot cue ${i + 1} at ${fmtTime(t.cues[i], true)} (right-click to clear)` : `Set hot cue ${i + 1}`) + (btn.dataset.key ? ` [${btn.dataset.key}]` : '');
+export const HOTCUES = 8;
+
+/** A track's hot cues as 8 slots: { pos, name, color, loop (beats) } or null. */
+export function cueSlots(t) {
+  const cues = Array.isArray(t?.cues) ? t.cues : [];
+  const info = Array.isArray(t?.cueInfo) ? t.cueInfo : [];
+  return Array.from({ length: HOTCUES }, (_, i) => (cues[i] == null ? null : { pos: cues[i], name: info[i]?.name || '', color: info[i]?.color || HOTCUE_COLORS[i], loop: info[i]?.loop || null }));
+}
+
+function saveCues(t, slots) {
+  saveTrack(t, {
+    cues: slots.map((c) => (c ? c.pos : null)),
+    cueInfo: slots.map((c, i) => (c && (c.name || c.loop || c.color !== HOTCUE_COLORS[i]) ? { name: c.name || undefined, color: c.color !== HOTCUE_COLORS[i] ? c.color : undefined, loop: c.loop || undefined } : null)),
   });
 }
 
-export function hotcue(name, i) {
+export function renderHotcues(name) {
+  const t = mixer.decks[name].track;
+  const slots = cueSlots(t);
+  ui[name].hotcues.forEach((btn, i) => {
+    const c = slots[i];
+    btn.classList.toggle('set', !!c);
+    btn.classList.toggle('loopcue', !!c?.loop);
+    btn.style.setProperty('--hc', c ? c.color : '');
+    const label = c ? (c.name ? c.name : String(i + 1)) : String(i + 1);
+    if (btn.textContent !== label) btn.textContent = label;
+    btn.title = c
+      ? `Hot cue ${i + 1}${c.name ? ` “${c.name}”` : ''} at ${fmtTime(c.pos, true)}${c.loop ? `, a ${+c.loop.toFixed(3)}-beat loop` : ''} (right-click: name, colour, delete)`
+      : `Set hot cue ${i + 1}${mixer.decks[name].loop ? ' (saves the loop)' : ''}`;
+    if (btn.dataset.key) btn.title += ` [${btn.dataset.key}]`;
+  });
+}
+
+/** Press a hot cue: set it (inside a loop: save the loop) or jump to it. `held`: a Slip return follows on release. */
+export function hotcue(name, i, { held = false } = {}) {
   const deck = mixer.decks[name];
   const t = deck.track;
   if (!t) return;
-  const cues = Array.isArray(t.cues) ? [...t.cues] : [null, null, null, null];
-  if (cues[i] == null) {
-    cues[i] = deck.snapToBeat(deck.position);
-    saveTrack(t, { cues });
+  const slots = cueSlots(t);
+  const c = slots[i];
+  if (!c) {
+    slots[i] = deck.loop
+      ? { pos: deck.loop.start, name: '', color: HOTCUE_COLORS[i], loop: deck.loop.beats || null }
+      : { pos: deck.snapToBeat(deck.position), name: '', color: HOTCUE_COLORS[i], loop: null };
+    saveCues(t, slots);
     renderHotcues(name);
-  } else {
-    deck.seek(deck.playing ? group.quantizeSeek(deck, cues[i]) : cues[i]);
-    if (!deck.playing) deck.cuePoint = cues[i];
+    return;
   }
+  if (held && deck.slip && deck.playing) {
+    deck.slipStart();
+    deck.heldCue = i;
+  }
+  const at = deck.playing ? group.quantizeSeek(deck, c.pos) : c.pos;
+  if (c.loop && deck.grid) {
+    // A loop cue: into the saved loop, from its start.
+    deck.loop = null;
+    deck.seek(at);
+    deck.engageLoop(c.pos, Math.min(deck.duration, deck.grid.posAt(deck.grid.beatAt(c.pos) + c.loop)), c.loop, at);
+  } else deck.seek(at);
+  if (!deck.playing) deck.cuePoint = c.pos;
+}
+
+/** A held hot cue let go: with Slip, back to where the track would be. */
+export function hotcueRelease(name, i) {
+  const deck = mixer.decks[name];
+  if (deck.heldCue !== i) return;
+  deck.heldCue = null;
+  if (deck.loop && cueSlots(deck.track)[i]?.loop) deck.exitLoop(); // also slips back
+  else deck.slipEnd();
 }
 
 export function clearHotcue(name, i) {
   const t = mixer.decks[name].track;
-  if (!t?.cues?.[i] && t?.cues?.[i] !== 0) return;
-  const cues = [...t.cues];
-  cues[i] = null;
-  saveTrack(t, { cues });
+  const slots = cueSlots(t);
+  if (!slots[i]) return;
+  slots[i] = null;
+  saveCues(t, slots);
   renderHotcues(name);
 }
+
+/** Right-click: rename, recolour or delete a hot cue. */
+export function hotcueMenu(name, i, anchor) {
+  const t = mixer.decks[name].track;
+  const slots = cueSlots(t);
+  const c = slots[i];
+  if (!c) return;
+  const update = (patch) => {
+    const now = cueSlots(mixer.decks[name].track);
+    if (!now[i] || mixer.decks[name].track !== t) return;
+    Object.assign(now[i], patch);
+    saveCues(t, now);
+    renderHotcues(name);
+  };
+  popMenu(anchor, [
+    { heading: `Hot cue ${i + 1} · ${fmtTime(c.pos, true)}${c.loop ? ` · ${+c.loop.toFixed(3)}-beat loop` : ''}` },
+    { input: true, value: c.name, placeholder: 'Name (Enter to save)', onEnter: (v) => update({ name: v.trim().slice(0, 24) }) },
+    { swatches: CUE_PALETTE, current: c.color, onPick: (color) => update({ color }) },
+    { separator: true },
+    { label: 'Delete', onClick: () => clearHotcue(name, i) },
+  ]);
+}
+
+const CUE_PALETTE = ['#ff5c6c', '#ff9f43', '#ffd24d', '#a3e635', '#42d392', '#2ec5ff', '#4d7cff', '#8b7bff', '#ff6bd6', '#e8e8e8'];
 
 export async function scaleBpm(name, k) {
   const deck = mixer.decks[name];

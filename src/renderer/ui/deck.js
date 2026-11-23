@@ -1,9 +1,11 @@
 // One deck's controls: transport, tempo, hot cues, loops, key, stems and effects.
 import { STEMS } from '../engine.js';
 import { keyName, camelot, keyRelation, hasKey } from '../key.js';
-import { $, $$, mixer, group, DECKS, state, ui, escapeHtml, shortLicense, heardKey, heardPitch, partnerDeck } from './core.js';
+import { $, $$, mixer, group, DECKS, state, ui, escapeHtml, shortLicense, heardKey, heardPitch, partnerDeck, store, toast } from './core.js';
 import { prepareVideo } from './video.js';
-import { renderHotcues, hotcue, clearHotcue, scaleBpm, beatHere, cycleMeter, setupTap } from './grid.js';
+import { renderHotcues, hotcue, hotcueRelease, hotcueMenu, scaleBpm, beatHere, cycleMeter, setupTap } from './grid.js';
+import { buildFxSlots } from './fx-ui.js';
+import { popMenu } from './menu.js';
 import { renderLibrary, renderLibrarySoon } from './library.js';
 import { setupDeckDrop } from './load.js';
 import { snapDeck, togglePlay, followTempo, doSync, matchTempo, relink, matchKey, nextReading } from './sync-ui.js';
@@ -63,7 +65,22 @@ export function buildDeck(name) {
     togglePlay(name);
     markPlayed(name);
   });
-  d.cue.addEventListener('click', () => deck.cue());
+  // CDJ cue: press sets / returns; held on the cue point it plays until let go.
+  d.cue.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    d.cue.setPointerCapture?.(e.pointerId);
+    deck.cueDown();
+  });
+  for (const ev of ['pointerup', 'pointercancel']) d.cue.addEventListener(ev, () => deck.cueUp());
+  d.cue.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+      e.preventDefault();
+      e.stopPropagation();
+      deck.cueDown();
+    }
+  });
+  d.cue.addEventListener('keyup', (e) => (e.key === 'Enter' || e.key === ' ') && deck.cueUp());
+  d.cue.addEventListener('click', (e) => e.detail === 0 && deck.cue()); // a scripted click (no pointer): the plain cue
   d.sync.addEventListener('click', (e) => (e.shiftKey ? matchTempo(name) : doSync(name)));
   // Sync ratio: Auto (nearest ½ / 1 / 2) → ½× → 1× → 2×. A synced deck re-joins straight away.
   const multBtn = $('.sync-mult', root);
@@ -103,14 +120,79 @@ export function buildDeck(name) {
 
   d.hotcues.forEach((btn) => {
     const i = Number(btn.dataset.i);
-    btn.addEventListener('click', () => hotcue(name, i));
+    // Pressed: set or jump. With Slip on, letting go returns to where the track would be.
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      btn.setPointerCapture?.(e.pointerId);
+      hotcue(name, i, { held: true });
+    });
+    for (const ev of ['pointerup', 'pointercancel']) btn.addEventListener(ev, () => hotcueRelease(name, i));
+    btn.addEventListener('click', (e) => e.detail === 0 && hotcue(name, i)); // a scripted click
+    btn.addEventListener('keydown', (e) => {
+      if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        hotcue(name, i);
+      }
+    });
     btn.addEventListener('contextmenu', (e) => {
       e.preventDefault();
-      clearHotcue(name, i);
+      hotcueMenu(name, i, btn);
     });
   });
 
+  // Loops: auto loops by size, In / Out by hand, halve / double, reloop.
   d.loops.forEach((btn) => btn.addEventListener('click', () => deck.setLoop(Number(btn.dataset.beats))));
+  $('.loop-in', root).addEventListener('click', () => deck.setLoopIn());
+  $('.loop-out', root).addEventListener('click', () => deck.setLoopOut());
+  $('.loop-half', root).addEventListener('click', () => deck.resizeLoop(0.5));
+  $('.loop-double', root).addEventListener('click', () => deck.resizeLoop(2));
+  $('.reloop', root).addEventListener('click', () => deck.reloop());
+
+  // Beat jump: ◀ size ▶; the size steps through 1 … 32 beats (saved per deck).
+  const JUMPS = [1, 2, 4, 8, 16, 32];
+  const jumpBtn = $('.jump-size', root);
+  d.jumpBeats = JUMPS.includes(Number(store.get(`jump-${name}`))) ? Number(store.get(`jump-${name}`)) : 8;
+  jumpBtn.textContent = d.jumpBeats;
+  jumpBtn.addEventListener('click', () => {
+    popMenu(jumpBtn, JUMPS.map((n) => ({
+      label: `${n} beat${n > 1 ? 's' : ''}${n % 4 === 0 ? ` (${n / 4} bar${n > 4 ? 's' : ''})` : ''}`,
+      checked: n === d.jumpBeats,
+      onClick: () => {
+        d.jumpBeats = n;
+        jumpBtn.textContent = n;
+        store.set(`jump-${name}`, n);
+      },
+    })));
+  });
+  $('.jump-back', root).addEventListener('click', () => deck.beatJump(-d.jumpBeats));
+  $('.jump-fwd', root).addEventListener('click', () => deck.beatJump(d.jumpBeats));
+
+  // Slip and reverse (held).
+  const slipBtn = $('.slip', root);
+  slipBtn.addEventListener('click', () => deck.setSlip(!deck.slip));
+  const rev = $('.rev', root);
+  rev.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    rev.setPointerCapture?.(e.pointerId);
+    deck.setReverse(true);
+  });
+  for (const ev of ['pointerup', 'pointercancel']) rev.addEventListener(ev, () => deck.setReverse(false));
+  $('.brake', root).addEventListener('click', () => deck.brake(2));
+  $('.spin', root).addEventListener('click', () => deck.spinBack(2));
+
+  // The beat-grid tools live in a small pop-over.
+  const gridBtn = $('.grid-btn', root);
+  const gridPop = $('.grid-pop', root);
+  const showGrid = (on) => {
+    gridPop.hidden = !on;
+    gridBtn.setAttribute('aria-expanded', String(on));
+    gridBtn.classList.toggle('on', on);
+  };
+  gridBtn.addEventListener('click', () => showGrid(gridPop.hidden));
+  window.addEventListener('pointerdown', (e) => {
+    if (!gridPop.hidden && !e.target.closest('.grid-wrap') ) showGrid(false);
+  }, true);
 
   $('.half', root).addEventListener('click', () => scaleBpm(name, 0.5));
   $('.double', root).addEventListener('click', () => scaleBpm(name, 2));
@@ -126,14 +208,49 @@ export function buildDeck(name) {
   d.keyLock.addEventListener('click', () => deck.setKeyLock(!deck.keyLock));
   d.keyMatch.addEventListener('click', (e) => matchKey(name, e.shiftKey));
 
-  // Stems: click toggles, Shift-click solos, right-click turns everything back on.
+  // Stems: click toggles, drag across sets a level, Shift-click solos, right-click turns everything
+  // back on. With Echo out lit, switching a stem off lets its last beat echo away (AI stems).
+  const echoOut = $('.stem-echo', root);
+  echoOut.addEventListener('click', () => {
+    deck.stemEchoOut = !deck.stemEchoOut;
+    echoOut.classList.toggle('on', deck.stemEchoOut);
+    echoOut.setAttribute('aria-pressed', String(deck.stemEchoOut));
+  });
   d.stems.forEach((btn) => {
     const stem = btn.dataset.stem;
-    btn.addEventListener('click', (e) => {
-      if (e.shiftKey) {
+    let press = null;
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      btn.setPointerCapture?.(e.pointerId);
+      press = { x: e.clientX, dragging: false, shift: e.shiftKey };
+    });
+    btn.addEventListener('pointermove', (e) => {
+      if (!press) return;
+      if (!press.dragging && Math.abs(e.clientX - press.x) < 5) return;
+      press.dragging = true;
+      const r = btn.getBoundingClientRect();
+      deck.setStem(stem, Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)));
+    });
+    btn.addEventListener('pointerup', () => {
+      if (!press) return;
+      const { dragging, shift } = press;
+      press = null;
+      if (dragging) return;
+      if (shift) {
         const solo = STEMS.every((s) => (s === stem ? deck.stems[s] > 0 : deck.stems[s] === 0));
         STEMS.forEach((s) => deck.setStem(s, solo || s === stem ? 1 : 0));
+      } else if (deck.stems[stem] > 0 && deck.stemEchoOut) {
+        if (!deck.echoOutStem(stem)) toast('Echo out needs the AI stems for this track — switched the stem off instead.');
       } else {
+        deck.setStem(stem, deck.stems[stem] > 0 ? 0 : 1);
+      }
+    });
+    btn.addEventListener('pointercancel', () => (press = null));
+    btn.addEventListener('click', (e) => e.detail === 0 && deck.setStem(stem, deck.stems[stem] > 0 ? 0 : 1)); // a scripted click
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        e.stopPropagation();
         deck.setStem(stem, deck.stems[stem] > 0 ? 0 : 1);
       }
     });
@@ -176,7 +293,13 @@ export function buildDeck(name) {
       void root.offsetWidth; // restart the animation
       root.classList.add('just-loaded');
     }
-    if (type === 'loop' || type === 'load') d.loops.forEach((b) => b.classList.toggle('on', deck.loop?.beats === Number(b.dataset.beats)));
+    if (type === 'loop' || type === 'load') renderLoops(name);
+    if (type === 'slip' || type === 'load') {
+      slipBtn.classList.toggle('on', deck.slip);
+      slipBtn.setAttribute('aria-pressed', String(deck.slip));
+    }
+    if (type === 'reverse' || type === 'load') rev.classList.toggle('on', deck.reversing);
+    if (type === 'load' || type === 'state') d.fx.render(); // a roll ends when the deck stops
     if (type === 'rate' || type === 'load') renderTempo(name);
     if (type === 'rate') followTempo(name);
     if (type === 'load') {
@@ -189,73 +312,8 @@ export function buildDeck(name) {
     if (type === 'stems' || type === 'load' || type === 'fx') renderStems(name);
   });
 
-  // Effects, djay-style: each pill is an intensity bar. Tap to switch it on or off;
-  // drag across it to set the intensity (dragging switches it on). Keyboard: Enter or
-  // Space toggles, arrow keys move the intensity.
-  const GATE_RATES = { 1: '¼', 2: '⅛', 4: '⅟₁₆' };
-  for (const box of $$('.fx', root)) {
-    const fx = box.dataset.fx;
-    const render = () => {
-      const s = deck.fxChain.state[fx];
-      const pct = Math.round(s.amount * 100);
-      box.classList.toggle('on', s.on);
-      box.style.setProperty('--fill', `${pct}%`);
-      $('.fx-val', box).textContent = `${pct}%`;
-      box.setAttribute('aria-valuenow', String(pct));
-      box.setAttribute('aria-valuetext', `${pct}%, ${s.on ? 'on' : 'off'}`);
-    };
-    const setAmount = (v) => {
-      deck.fxChain.set(fx, { amount: Math.min(1, Math.max(0, v)), on: true });
-      render();
-    };
-    const toggle = () => {
-      deck.fxChain.set(fx, { on: !deck.fxChain.state[fx].on });
-      render();
-    };
-    let press = null;
-    box.addEventListener('pointerdown', (e) => {
-      if (e.target.closest('.fx-rate') || e.button !== 0) return;
-      try {
-        box.setPointerCapture(e.pointerId);
-      } catch {}
-      press = { x: e.clientX, dragging: false };
-    });
-    box.addEventListener('pointermove', (e) => {
-      if (!press) return;
-      if (!press.dragging && Math.abs(e.clientX - press.x) < 4) return; // a tap, so far
-      press.dragging = true;
-      box.classList.add('dragging');
-      const r = box.getBoundingClientRect();
-      setAmount((e.clientX - r.left) / r.width);
-    });
-    const release = () => {
-      if (!press) return;
-      if (!press.dragging) toggle();
-      press = null;
-      box.classList.remove('dragging');
-    };
-    box.addEventListener('pointerup', release);
-    box.addEventListener('pointercancel', () => {
-      press = null;
-      box.classList.remove('dragging');
-    });
-    box.addEventListener('keydown', (e) => {
-      const s = deck.fxChain.state[fx];
-      if (e.key === 'Enter' || e.key === ' ') toggle();
-      else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setAmount(s.amount + 0.05);
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setAmount(s.amount - 0.05);
-      else return;
-      e.preventDefault();
-      e.stopPropagation(); // don't also move the crossfader or toggle playback
-    });
-    const rate = $('.fx-rate', box);
-    rate?.addEventListener('click', () => {
-      const div = { 1: 2, 2: 4, 4: 1 }[deck.fxChain.state.gate.div];
-      deck.fxChain.set('gate', { div }); // re-times the gate itself
-      rate.textContent = GATE_RATES[div];
-    });
-    render();
-  }
+  // Effects: Echo, Reverb and a slot you pick (see fx-ui.js).
+  d.fx = buildFxSlots($('.fx-slots', root), deck.fxChain, { key: name });
 
   setupDeckDrop(root, name);
   setupDeckDrop($(`.wave-row[data-deck="${name}"]`), name);
@@ -359,9 +417,13 @@ export function renderKeys() {
 export function renderStems(name) {
   const deck = mixer.decks[name];
   ui[name].stems.forEach((btn) => {
-    btn.classList.toggle('off', deck.stems[btn.dataset.stem] === 0);
+    const level = deck.stems[btn.dataset.stem];
+    btn.classList.toggle('off', level === 0);
+    btn.classList.toggle('part', level > 0 && level < 1);
+    btn.style.setProperty('--lvl', `${Math.round(level * 100)}%`);
     btn.disabled = !deck.fx;
   });
+  $('.stem-echo', ui[name].root).classList.toggle('na', !deck.aiStems);
   const label = ui[name].stemLabel;
   const job = state.stemJobs.get(deck.track?.id);
   label.classList.toggle('ai', !!deck.aiStems);
@@ -383,4 +445,18 @@ export function markPlayed(name) {
     state.played.set(t.id, t);
     $('#creditsCount').textContent = state.played.size;
   }
+}
+
+/** Loop buttons: the auto loop that's running, a pending Loop In, and Reloop while in a loop. */
+export function renderLoops(name) {
+  const deck = mixer.decks[name];
+  const d = ui[name];
+  d.loops.forEach((b) => b.classList.toggle('on', !!deck.loop && Math.abs((deck.loop.beats ?? -1) - Number(b.dataset.beats)) < 1e-3));
+  $('.loop-in', d.root).classList.toggle('on', deck.loopIn != null || !!deck.loop);
+  $('.loop-out', d.root).classList.toggle('on', !!deck.loop);
+  $('.reloop', d.root).classList.toggle('on', !!deck.loop);
+  const beats = deck.loop?.beats;
+  $('.reloop', d.root).title = deck.loop
+    ? `In a ${beats ? `${+beats.toFixed(3)}-beat ` : ''}loop: press to leave it`
+    : 'Reloop: back into the last loop';
 }

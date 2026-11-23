@@ -4,6 +4,7 @@ import { $, $$, mixer, DECKS, state, escapeHtml, leadDeck, fourDecks, clamp, sto
 import { Knob } from './knob.js';
 import { snapOn } from './sync-ui.js';
 import { renderLibrarySoon } from './library.js';
+import { buildFxSlots } from './fx-ui.js';
 
 export function buildMixer() {
   state.knobs = {};
@@ -20,7 +21,45 @@ export function buildMixer() {
     }
     const fader = $('.channel-fader', strip);
     fader.addEventListener('input', () => deck.setFader(Number(fader.value)));
+    // Headphone cue for this channel (pre-fader).
+    const cue = document.createElement('button');
+    cue.className = 'cue-btn';
+    cue.textContent = 'CUE';
+    cue.title = `Hear deck ${name} in the headphones (before its fader)`;
+    cue.setAttribute('aria-pressed', 'false');
+    cue.addEventListener('click', () => deck.setCue(!deck.cueOn));
+    $('.knobs', strip).append(cue);
+    deck.on((type) => {
+      if (type !== 'cueMonitor') return;
+      cue.classList.toggle('on', deck.cueOn);
+      cue.setAttribute('aria-pressed', String(deck.cueOn));
+    });
   }
+
+  // Headphones: cue / master blend and level.
+  state.phonesKnobs = {
+    mix: new Knob($('#phonesMix'), { min: 0, max: 1, value: Number(store.get('phonesMix', 0)), reset: 0, onChange: (v) => (mixer.setPhonesMix(v), store.set('phonesMix', v)) }),
+    level: new Knob($('#phonesLevel'), { min: 0, max: 1.2, value: Number(store.get('phonesLevel', 0.8)), reset: 0.8, onChange: (v) => (mixer.setPhonesLevel(v), store.set('phonesLevel', v)) }),
+  };
+  mixer.setPhonesMix(state.phonesKnobs.mix.value);
+  mixer.setPhonesLevel(state.phonesKnobs.level.value);
+
+  // Colour FX: what every channel's colour knob does.
+  const color = $('#colorFx');
+  const setColor = (type) => {
+    if (![...color.options].some((o) => o.value === type)) type = 'filter';
+    color.value = type;
+    mixer.setColorFx(type);
+    for (const n of DECKS) {
+      const k = state.knobs[n].find((x) => x.el.dataset.param === 'filter');
+      k?.el.querySelector('.k-label') && (k.el.querySelector('.k-label').textContent = color.selectedOptions[0].textContent.split(' ')[0]);
+      if (k) mixer.decks[n].setFilter(k.value); // the knob keeps its place; the new effect takes it from there
+    }
+    store.set('colorFx', type);
+  };
+  color.addEventListener('change', () => setColor(color.value));
+  color.addEventListener('keydown', (e) => e.stopPropagation());
+  setColor(store.get('colorFx', 'filter'));
   const xf = $('#crossfader');
   xf.addEventListener('input', () => {
     mixer.setCrossfader(Number(xf.value));
@@ -34,6 +73,7 @@ export function buildMixer() {
   const setSnap = (on) => {
     snap.classList.toggle('on', on);
     snap.setAttribute('aria-pressed', String(on));
+    for (const d of Object.values(mixer.decks)) d.quantize = on; // loops and jumps land on the beat
     store.set('snap', on ? 'on' : 'off');
   };
   snap.addEventListener('click', () => setSnap(!snapOn()));
@@ -112,6 +152,18 @@ function playSfx(sound, pad) {
 }
 
 export function setupSfx() {
+  // Master FX, timed to the deck on air; re-timed when that deck or its tempo changes.
+  mixer.masterFx.source = () => leadDeck();
+  buildFxSlots($('#masterFxSlots'), mixer.masterFx, { key: 'master', master: true });
+  let last = '';
+  setInterval(() => {
+    const lead = leadDeck();
+    const now = lead ? `${lead.name}|${lead.rate.toFixed(4)}|${lead.playing}` : '';
+    if (now !== last) mixer.masterFx.sync();
+    else mixer.masterFx.retime();
+    last = now;
+  }, 400);
+
   $('#sfxGrid').innerHTML = SOUNDS.map((s, i) => `<button class="sfx-pad" data-i="${i}">${escapeHtml(s.label)}</button>`).join('');
   $('#sfxGrid').addEventListener('pointerdown', (e) => {
     const pad = e.target.closest('.sfx-pad');

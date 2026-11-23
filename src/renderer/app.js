@@ -11,6 +11,9 @@ import { setupDialogs, setupTabs, setupLayout, setupSettings } from './ui/settin
 import { setupKeyboard } from './ui/keyboard.js';
 import { setupVideoScreen } from './ui/video.js';
 import { setupSync } from './ui/sync-ui.js';
+import { setupLive } from './ui/live.js';
+import { setupOnAir } from './ui/onair.js';
+import { loadToDeck } from './ui/load.js';
 
 setupSync();
 DECKS.forEach(buildDeck);
@@ -28,6 +31,8 @@ setupVideoScreen();
 setupLayout();
 setupSettings();
 setupSfx();
+setupOnAir();
+setupLive({ loadToDeck });
 DECKS.forEach((n) => {
   renderTempo(n);
   renderHotcues(n);

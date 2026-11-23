@@ -1,9 +1,10 @@
 // Waveforms: drawing (scrolling waveform, overview, meters), the frame loop, zoom and scratching.
 import { overview } from '../analysis.js';
 import { peakDb } from '../engine.js';
-import { $, $$, mixer, DECKS, activeDecks, partnerDeck, ACCENT, INK, HOTCUE_COLORS, state, fmtTime, ui, clamp, store, pick } from './core.js';
+import { $, $$, mixer, DECKS, activeDecks, partnerDeck, ACCENT, INK, state, fmtTime, ui, clamp, store, pick } from './core.js';
 import { snapOn, snapDiv, snapDeck, beatGapMs } from './sync-ui.js';
 import { syncVideos } from './video.js';
+import { cueSlots } from './grid.js';
 
 // Canvas sizes are observed, not read every frame: reading clientWidth forces a layout.
 const canvasSizes = new WeakMap();
@@ -158,8 +159,9 @@ function drawScrolling(name, pos) {
   // Nothing moved and nothing looks different (a paused deck, mostly): leave the picture as it is.
   const d = ui[name];
   const shown = wave && deck.buffer ? wave : null;
-  const key = [W, H, pos, shown ? secPerCssPx(deck, W / dpr) : 0, deck.loop?.start, deck.loop?.end, deck.cuePoint,
-    deck.track?.cues, grabbed, document.body.dataset.theme].join('|');
+  const shadow = deck.slipShadow?.();
+  const key = [W, H, pos, shown ? secPerCssPx(deck, W / dpr) : 0, deck.loop?.start, deck.loop?.end, deck.cuePoint, deck.loopIn, shadow,
+    deck.track?.cues, deck.track?.cueInfo, deck.track?.phrases, grabbed, document.body.dataset.theme].join('|');
   if (d.waveKey === key && d.waveShown === shown && d.waveGrid === deck.grid && d.waveBands === INK.bands) return;
   Object.assign(d, { waveKey: key, waveShown: shown, waveGrid: deck.grid, waveBands: INK.bands });
   ctx.clearRect(0, 0, W, H);
@@ -212,8 +214,17 @@ function drawScrolling(name, pos) {
       ctx.lineTo(mx + dpr, 7 * dpr);
       ctx.fill();
     };
-    (deck.track?.cues || []).forEach((c, i) => c != null && marker(c, HOTCUE_COLORS[i]));
+    cueSlots(deck.track).forEach((c) => c && marker(c.pos, c.color));
     marker(deck.cuePoint, `rgb(${INK.ink})`);
+    if (deck.loopIn != null) {
+      ctx.fillStyle = 'rgba(66,211,146,0.9)';
+      ctx.fillRect(Math.round(x(deck.loopIn)), 0, 2 * dpr, H);
+    }
+    // Slip: a ghost playhead where the track would be.
+    if (shadow != null) {
+      ctx.fillStyle = `rgba(${ACCENT[name].join(',')},0.75)`;
+      ctx.fillRect(Math.round(x(shadow)) - dpr, 0, 2 * dpr, H);
+    }
 
     // Shade the past.
     ctx.fillStyle = INK.light ? `rgba(${INK.ink},0.14)` : `rgba(${INK.shade},0.45)`;
@@ -261,10 +272,10 @@ function drawOverview(name, pos) {
     ctx.fillStyle = 'rgba(66,211,146,0.25)';
     ctx.fillRect(px(deck.loop.start), 0, Math.max(2, px(deck.loop.end) - px(deck.loop.start)), H);
   }
-  (deck.track?.cues || []).forEach((c, i) => {
-    if (c == null) return;
-    ctx.fillStyle = HOTCUE_COLORS[i];
-    ctx.fillRect(px(c), 0, 2 * dpr, H);
+  cueSlots(deck.track).forEach((c) => {
+    if (!c) return;
+    ctx.fillStyle = c.color;
+    ctx.fillRect(px(c.pos), 0, 2 * dpr, H);
   });
   ctx.fillStyle = `rgb(${INK.ink})`;
   ctx.fillRect(px(deck.cuePoint), 0, dpr, 6 * dpr);
@@ -332,7 +343,9 @@ export function frame() {
       const remain = (deck.duration - pos) / deck.rate;
       setText(d.elapsed, fmtTime(pos, true));
       setText(d.remain, fmtTime(-remain, true));
-      d.remain.classList.toggle('ending', deck.playing && remain < 30);
+      const ending = deck.playing && remain < 30;
+      d.remain.classList.toggle('ending', ending);
+      d.root.classList.toggle('ending', ending && remain > 0.2); // the deck flashes: 30 s to go
       // 33⅓ rpm: one turn of the record is 1.8 s of track, so it spins with the tempo.
       d.vinyl.style.transform = `rotate(${(((pos / SECONDS_PER_TURN) % 1) * 360).toFixed(1)}deg)`;
       const grid = deck.grid;
@@ -350,6 +363,7 @@ export function frame() {
       setText(d.elapsed, '0:00.0');
       setText(d.remain, '−0:00.0');
       d.remain.classList.remove('ending');
+      d.root.classList.remove('ending');
     }
     d.cue.classList.toggle('on', !deck.playing && !!deck.buffer && Math.abs(pos - deck.cuePoint) < 0.02);
     setMeter(d.stripMeter, peakDb(deck.analyser, meterScratch));

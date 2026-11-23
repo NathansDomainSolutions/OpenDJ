@@ -73,14 +73,20 @@ assert.equal(stopped.length, 2);
 assert.equal(disconnected.length, 2);
 
 const engineSource = fs.readFileSync('src/renderer/engine.js', 'utf8');
-const node = () => ({ gain: {}, threshold: {}, knee: {}, ratio: {}, attack: {}, release: {}, connect(target) { this.target = target; } });
-const mixerContext = vm.createContext({ console, URL, XF_SIDE: { A: 'L', B: 'R', C: 'L', D: 'R' }, AUDIO_BUFFERS: { balanced: 0.03 },
-  AudioContext: class { createGain = node; createDynamicsCompressor = node; createAnalyser = node;
+const param = () => ({ value: 0, setTargetAtTime() {}, setValueAtTime() {} });
+const node = () => ({ gain: param(), threshold: {}, knee: {}, ratio: {}, attack: {}, release: {}, connect(target) { this.target = target; return target; }, disconnect() {} });
+const mixerContext = vm.createContext({ console, URL, Math, XF_SIDE: { A: 'L', B: 'R', C: 'L', D: 'R' }, AUDIO_BUFFERS: { balanced: 0.03 }, PHONES_MODES: ['off', 'split', 'multi', 'device'],
+  roomImpulse: () => ({}), noiseBuffer: () => ({}),
+  FxChain: class { constructor() { this.input = node(); this.output = node(); } },
+  AudioContext: class { currentTime = 0; destination = node(); createGain = node; createDynamicsCompressor = node; createAnalyser = node;
     audioWorklet = { addModule: async () => {} }; },
   Deck: class { constructor(_m, name) { this.name = name; this.xfade = { gain: { setTargetAtTime() {} } }; } attachFx() {} attachScratch() {} },
 });
 vm.runInContext(engineSource.slice(engineSource.indexOf('export class Mixer'), engineSource.indexOf('export class Deck')).replace('export ', '').replaceAll('import.meta.url', "'file:///engine.js'") + '\nglobalThis.mixer = new Mixer();', mixerContext);
 assert.equal(mixerContext.mixer.sfx.target, mixerContext.mixer.master, 'master volume controls the sound pads');
+assert.equal(mixerContext.mixer.master.target, mixerContext.mixer.masterFx.input, 'the master runs through the master FX');
+assert.equal(mixerContext.mixer.masterFx.output.target, mixerContext.mixer.limiter, 'and then the limiter');
+assert.equal(mixerContext.mixer.phonesRoute.mode, 'off', 'headphones are off until set up');
 
 // Bulk imports deduplicate within a batch and preserve the newest-first library order.
 const main = fs.readFileSync('src/main.js', 'utf8');
