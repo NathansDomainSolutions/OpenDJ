@@ -298,6 +298,10 @@ function snapshot() {
 async function restore(snap, elapsed, loadToDeck) {
   const names = Object.keys(snap.decks || {});
   if (!names.length) return;
+  // At start-up the library may still be on its way: the decks load from it.
+  const asked = performance.now();
+  for (let i = 0; i < 100 && !names.every((n) => state.byId?.has(snap.decks[n].trackId)); i++) await new Promise((r) => setTimeout(r, 50));
+  elapsed += (performance.now() - asked) / 1000;
   $('#crossfader').value = snap.crossfader ?? 0.5;
   $('#crossfader').dispatchEvent(new Event('input'));
   $('#masterVol').value = snap.master ?? 0.85;
@@ -320,7 +324,10 @@ async function restore(snap, elapsed, loadToDeck) {
     d.cuePoint = s.cuePoint ?? d.cuePoint;
     d.setSlip(!!s.slip);
     d.setCue(!!s.cueOn);
-    const pos = Math.min(d.duration - 0.5, (s.pos || 0) + (s.playing ? elapsed * (s.rate || 1) : 0));
+    // A short outage: carry on as if the track kept playing (it stays in its phrase). A long one:
+    // the room heard silence, so pick up where it stopped rather than skip the music.
+    const carried = s.playing && elapsed <= 10 ? elapsed * (s.rate || 1) : 0;
+    const pos = Math.min(d.duration - 0.5, (s.pos || 0) + carried);
     if (s.loop && pos >= s.loop.start && pos < s.loop.end + elapsed) {
       d.seek(s.loop.start);
       d.engageLoop(s.loop.start, s.loop.end, s.loop.beats, s.loop.start);
@@ -351,6 +358,7 @@ async function setupRecovery(loadToDeck) {
     } catch {}
   }, 1000);
   const r = await api.live.recover();
+  if (window.cdjDebug) window.cdjDebug.recovered = r; // for tests and the devtools console
   if (!r?.snapshot?.decks || !Object.keys(r.snapshot.decks).length) return;
   if (r.reason === 'crash') {
     // The page went down mid-set: put everything back straight away.

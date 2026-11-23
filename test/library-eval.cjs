@@ -14,8 +14,8 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'cdj-libeval-'));
 app.setPath('userData', tmp);
 app.commandLine.appendSwitch('disable-audio-output');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
-const real = ['OscarDJ', 'Commons DJ NoGate'].map((n) => path.join(process.env.APPDATA, n, 'library.json')).find(fs.existsSync);
-const lib = JSON.parse(fs.readFileSync(real, 'utf8'));
+const real = ['OscarDJ', 'Commons DJ NoGate'].map((n) => path.join(process.env.APPDATA || app.getPath('appData'), n)).find((d) => ['library.db', 'library.json'].some((f) => fs.existsSync(path.join(d, f))));
+const lib = { version: 1, tracks: require('./saved-library.cjs').savedTracks(real) }; // read only: the real library is never written
 const tracks = lib.tracks.filter((t) => fs.existsSync(t.file));
 // The app reads audio through its own library; give it a copy so the real one is never written.
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ ...lib, tracks }));

@@ -101,7 +101,7 @@ app.on('browser-window-created', (_e, win) => {
       await sleep(4000);
       report.loaded = { A: await keyRead('A'), B: await keyRead('B') };
       report.libraryKeys = await js(`[...document.querySelectorAll('#libBody tr')].map(tr => tr.children[1].textContent + ' | ' + tr.children[4].textContent)`);
-      report.savedKeys = JSON.parse(fs.readFileSync(path.join(tmp, 'library.json'), 'utf8')).tracks.map((t) => ({ id: t.id, key: t.key, bpm: t.bpm }));
+      report.savedKeys = require('./saved-library.cjs').savedTracks(tmp).map((t) => ({ id: t.id, key: t.key, bpm: t.bpm }));
 
       // Play both, shift A up 2 semitones.
       await js(`document.querySelector('#deckA .play').click(); document.querySelector('#deckB .play').click()`);

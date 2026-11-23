@@ -58,11 +58,17 @@
 }
 .clash-chip[hidden] { display: none; }
 .clash-chip .mini { height: 22px; }
-.mixer { position: relative; }
 
 /* ------------------------------------------------------------------ top bar */
 .colorfx, .phones { display: flex; align-items: center; gap: 8px; }
-.field.small { height: 26px; padding: 0 6px; font-size: 12px; }
+.field.small { height: 26px; padding: 0 6px; font-size: 12px; min-width: 0; }
+#colorFx { width: auto; }
+.topbar { gap: 12px; }
+.top-center { gap: 14px; }
+.top-right { gap: 6px; }
+.top-right .chip { white-space: nowrap; }
+/* The tempo range: a small picker under the tempo slider (±6 … ±50%). */
+.deck .tempo-range { display: block; appearance: none; -webkit-appearance: none; background-image: none; width: 44px; height: 20px; padding: 0; font-size: 10px; text-align: center; text-align-last: center; border-radius: 6px; margin-top: 2px; }
 .phones .knob svg { width: 26px; height: 26px; }
 .phones .knob .k-label { font-size: 9px; }
 body:not(.phones-on) .phones { opacity: 0.6; }
@@ -126,12 +132,12 @@ body.decks-4 .keyrow > .label:first-child { display: none; }
 .lib-head[hidden] { display: none; }
 .lib-pad { min-height: 100%; }
 .lib tbody tr { height: 31px; }
-.lib .c-rate { width: 78px; letter-spacing: -1px; color: #f5b82e; cursor: pointer; }
+.lib .c-rate { width: 92px; letter-spacing: -1px; font-size: 12px; color: #f5b82e; cursor: pointer; }
 .lib .c-rate .dim { color: var(--dim); opacity: 0.6; }
 .lib .c-genre { width: 110px; }
 .lib .c-plays { width: 54px; }
 .lib th.c-src { width: 140px; }
-.lib th:nth-child(7) { width: 78px; }
+.lib th:nth-child(7) { width: 92px; }
 .lib .c-act { width: 92px; }
 .row-color { display: inline-block; width: 4px; height: 14px; border-radius: 2px; margin-right: 6px; vertical-align: -2px; }
 body.decks-4 .lib .c-genre, body.decks-4 .lib .c-plays { display: none; }

@@ -85,8 +85,7 @@ app.on('browser-window-created', (_e, win) => {
         await sleep(4500);
       }
       await sleep(400); // the library writes back within 250 ms
-      { const { DatabaseSync } = require('node:sqlite'); const db = new DatabaseSync(path.join(tmp, 'library.db'), { readOnly: true });
-        report.saved = db.prepare('SELECT json FROM tracks ORDER BY seq DESC').all().map((r) => JSON.parse(r.json)).map((t) => ({ id: t.id, key: t.key, bpm: t.bpm, tuning: t.tuning })); db.close(); }
+      report.saved = require('./saved-library.cjs').savedTracks(tmp).map((t) => ({ id: t.id, key: t.key, bpm: t.bpm, tuning: t.tuning }));
       report.loaded = { A: await deck('A'), B: await deck('B') };
 
       // Library: marks against deck A (nothing playing: the first loaded deck), sorting, Match order.
@@ -163,7 +162,7 @@ app.on('browser-window-created', (_e, win) => {
       await sleep(400);
       await shot('match-3-four-decks.png');
       await click('#settingsBtn');
-      await click('.theme-card[data-theme="dark"]');
+      await click('.theme-card[data-theme="aurora"]');
       await click('.font-card[data-font="arial"]');
       await click('#deckCountSeg button[data-decks="2"]');
       await js(`document.querySelector('#settingsDialog').close()`);

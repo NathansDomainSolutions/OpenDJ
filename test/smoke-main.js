@@ -127,7 +127,7 @@ app.on('browser-window-created', (_e, win) => {
       await js(`document.querySelector('#helpBtn').click()`);
       await sleep(300);
       fs.writeFileSync(path.join(outDir, 'smoke-help.png'), (await win.webContents.capturePage()).toPNG());
-      report.savedLibrary = JSON.parse(fs.readFileSync(path.join(tmp, 'library.json'), 'utf8')).tracks.map((t) => ({ id: t.id, bpm: t.bpm, offset: t.beatOffset, cues: t.cues }));
+      report.savedLibrary = require('./saved-library.cjs').savedTracks(tmp).map((t) => ({ id: t.id, bpm: t.bpm, offset: t.beatOffset, cues: t.cues }));
     } catch (err) {
       report.error = String(err && err.stack || err);
     }

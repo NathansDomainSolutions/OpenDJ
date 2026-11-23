@@ -292,7 +292,7 @@ app.on('browser-window-created', (_e, win) => {
       });
       console.log(result.table.join('\n'));
       result.logs = logs.slice(0, 50);
-      result.libraryAfter = JSON.parse(fs.readFileSync(path.join(tmp, 'library.json'), 'utf8')).tracks.map((t) => ({ id: t.id, bpm: t.bpm, beatOffset: t.beatOffset, cues: t.cues }));
+      result.libraryAfter = require('../saved-library.cjs').savedTracks(tmp).map((t) => ({ id: t.id, bpm: t.bpm, beatOffset: t.beatOffset, cues: t.cues }));
       fs.mkdirSync(path.dirname(OUT), { recursive: true });
       fs.writeFileSync(OUT, JSON.stringify(result, null, 1));
       try { fs.rmSync(wavDir, { recursive: true, force: true }); } catch {} // ~100 MB of WAVs per run
