@@ -24,19 +24,22 @@ for (let i = 44; i < mono.length; i += 2) {
 }
 const file = path.join(tmp, 'long-stereo.wav');
 fs.writeFileSync(file, stereo);
+const stem = path.join(tmp, 'stem.wav'); // stands in for each separated stem
+fs.writeFileSync(stem, clickWav(TRACKS[0], 1));
 const ids = ['first', 'replacement', 'second'];
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ version: 1, tracks: ids.map(id => ({
   id, file, title: id, artist: 'Drop regression', duration: seconds, bpm: 128,
   beatOffset: 0.123, downbeat: 0.123, beatsPerBar: 4, gridSource: 'user',
   key: 0, keyVersion: 4, source: { kind: 'local' },
 })) }));
-let separations = 0;
+const separations = [];
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, fn) => handle(channel, (...args) => {
   if (channel === 'ytdlp:status') return { installed: false };
   if (channel === 'stems:setup') return { runtime: true, model: true };
   if (channel === 'stems:status') return { available: true, ready: false };
-  if (channel === 'stems:separate') { separations++; throw new Error('New AI jobs must not start on drop'); }
+  if (channel === 'stems:separate') { separations.push(args[1]); return {}; }
+  if (channel === 'stems:read') return require('node:url').pathToFileURL(stem).href;
   return fn(...args);
 });
 const watchdog = setTimeout(() => { console.error('Drop test timed out'); app.exit(1); }, 60000);
@@ -84,8 +87,10 @@ app.on('browser-window-created', (_e, win) => {
       }
       assert.ok(probe.ticks > 10 && probe.maxGap < 750, `renderer stalled for ${probe.maxGap.toFixed(0)} ms`);
       assert.equal(probe.maxDecoding, 1, 'large decoder completions do not pile up on the UI thread');
-      assert.equal(separations, 0, 'installed AI must not start new separation on drop');
-      assert.equal(await js(`document.querySelector('#aiChip').textContent`), 'Prepare AI stems');
+      for (let i = 0; i < 200 && separations.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 50)); // resampling for the model takes a moment
+      await new Promise(resolve => setTimeout(resolve, 500));
+      assert.deepEqual([...separations].sort(), ['replacement', 'second'], 'each track left on a deck is separated once; the superseded drop is not');
+      assert.equal(await js(`document.querySelector('#aiChip').textContent`), 'AI stems on');
       assert.equal(await js(`Object.values(window.cdjDebug.mixer.decks).filter(d => d.buffer).every(d => d.buffer.getChannelData(0).byteLength > 0)`), true, 'playback audio stays attached');
       assert.deepEqual(errors, []);
       console.log(`full-length stereo drop checks passed; longest UI gap ${probe.maxGap.toFixed(1)} ms`);

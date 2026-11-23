@@ -145,7 +145,7 @@ export async function loadToDeck(name, trackId) {
     d.tempo.value = 0;
     deck.setRate(1);
     if (deck.resync && deck.grid) doSync(name);
-    prepareAiStems(name, track, buffer, { cachedOnly: true }); // cached AI stems only; DSP stems work meanwhile
+    prepareAiStems(name, track, buffer); // cached AI stems, or a new separation in the background; DSP stems work meanwhile
   } catch (err) {
     if (!current()) return;
     console.error(err);
@@ -213,21 +213,22 @@ async function toModelPcm(buffer) {
   return [r.getChannelData(0), r.getChannelData(1)];
 }
 
-/** Use a track's cached AI stems, or (unless `cachedOnly`: a plain load never starts one) separate it once. */
-async function prepareAiStems(name, track, buffer, { cachedOnly = false } = {}) {
+/** Use a track's cached AI stems, or separate it once in the background. */
+async function prepareAiStems(name, track, buffer) {
   try {
     const st = await api.stems.status(track.id);
     if (!st.available) return; // not installed: DSP stems only
     if (st.ready) return await loadAiStems(name, track.id);
-    if (cachedOnly) return;
     if (state.stemJobs.has(track.id)) return;
     state.stemJobs.set(track.id, { done: 0, total: 0 });
     state.renderAiChip?.();
     DECKS.forEach(renderStems);
     const [left, right] = await toModelPcm(buffer);
+    const loaded = () => DECKS.filter((n) => mixer.decks[n].track?.id === track.id);
+    if (!loaded().length) return state.stemJobs.delete(track.id); // swapped out already: nothing to separate for
     await api.stems.separate(track.id, left, right);
     state.stemJobs.delete(track.id);
-    for (const n of DECKS) if (mixer.decks[n].track?.id === track.id) await loadAiStems(n, track.id);
+    for (const n of loaded()) await loadAiStems(n, track.id);
     toast(`AI stems ready for “${track.title}”.`);
   } catch (err) {
     state.stemJobs.delete(track.id);
@@ -239,20 +240,21 @@ async function prepareAiStems(name, track, buffer, { cachedOnly = false } = {}) 
   }
 }
 
-// AI stems: cached stems load with the track; separating a new track starts only when
-// asked for here (the first click also downloads the separation model).
+// AI stems are automatic: the separation model downloads once on first start, and every
+// track is separated in the background when it is loaded (cached stems load straight away).
+// The chip shows what is happening; clicking it retries a failed download or separation.
 export async function setupAiChip() {
   const chip = $('#aiChip');
-  let preparing = false;
+  let working = false;
   const render = async () => {
     const s = await api.stems.setup();
     chip.hidden = !s.runtime;
-    chip.disabled = preparing || s.downloading || state.stemJobs.size > 0;
+    chip.disabled = working || s.downloading || state.stemJobs.size > 0;
     if (s.model) {
       chip.className = 'chip ok';
-      chip.textContent = preparing || state.stemJobs.size ? 'Preparing AI stems…' : 'Prepare AI stems';
-      chip.title = `Prepare AI stems for the loaded decks, one track at a time${s.gpuModel ? ` (on your graphics card: ${s.gpuModel})` : ''}. Cached stems load automatically; dropping a track never starts new separation.`;
-    } else if (!s.downloading) {
+      chip.textContent = state.stemJobs.size ? 'Preparing AI stems…' : 'AI stems on';
+      chip.title = `Tracks are separated with AI when you load them, one at a time${s.gpuModel ? ` (on your graphics card: ${s.gpuModel})` : ''}; the instant stems work meanwhile. Click to retry the loaded decks.`;
+    } else if (!s.downloading && !working) {
       chip.className = 'chip warn';
       chip.textContent = 'Get AI stems';
       chip.title = 'Download the HT-Demucs separation model (158 MB, from Hugging Face) for much cleaner vocals / drums / instruments.';
@@ -262,31 +264,33 @@ export async function setupAiChip() {
   api.stems.onModelProgress(({ got, total }) => {
     chip.textContent = `AI stems ${Math.round((got / total) * 100)}%`;
   });
-  chip.addEventListener('click', async () => {
-    if (preparing) return;
-    preparing = true;
+  // Download the model if it is missing, then separate whatever is on the decks.
+  const ensure = async () => {
+    if (working) return;
+    working = true;
     chip.disabled = true;
     try {
       const s = await render();
       if (s.downloading || state.stemJobs.size) return;
       if (!s.model) {
-        chip.disabled = true;
         chip.className = 'chip';
         chip.textContent = 'AI stems 0%';
         await api.stems.downloadModel();
-        toast('AI stems model installed — preparing the loaded tracks.');
+        toast('AI stems model installed.');
       }
       for (const n of activeDecks()) {
         const deck = mixer.decks[n];
-        if (deck.track && deck.buffer) await prepareAiStems(n, deck.track, deck.buffer);
+        if (deck.track && deck.buffer && !deck.aiStems) await prepareAiStems(n, deck.track, deck.buffer);
       }
     } catch (err) {
       toast(`Couldn't get the AI stems model: ${cleanErr(err)}`, 'error');
     } finally {
-      preparing = false;
+      working = false;
       render();
     }
-  });
+  };
+  chip.addEventListener('click', ensure);
   state.renderAiChip = render;
-  render();
+  const s = await render();
+  if (s.runtime && !s.model && s.autoDownload) ensure();
 }

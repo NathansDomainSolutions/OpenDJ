@@ -821,7 +821,8 @@ function registerIpc() {
   ipcMain.handle('stems:setup', () => {
     const s = stemSetup();
     const gpu = gpuSetup();
-    return { runtime: !!s.runtime || !!gpu, model: !!s.model || !!gpu, downloading: !!modelDownload, provider: gpu ? 'cuda' : stemProvider, gpuModel: gpu?.label };
+    // autoDownload: the installed app fetches the model by itself on first start (a source checkout waits for a click).
+    return { runtime: !!s.runtime || !!gpu, model: !!s.model || !!gpu, downloading: !!modelDownload, provider: gpu ? 'cuda' : stemProvider, gpuModel: gpu?.label, autoDownload: app.isPackaged };
   });
   ipcMain.handle('stems:downloadModel', () => downloadStemModel());
 

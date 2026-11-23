@@ -83,14 +83,18 @@ async function main() {
       toModelPcm: async () => [new Float32Array(1), new Float32Array(1)],
       loadAiStems: async () => { cached++; }, renderStems() {}, toast() {}, console,
     });
-    vm.runInContext(source.slice(source.indexOf('async function prepareAiStems('), source.indexOf('// AI stems: cached stems load with the track')), ctx);
-    await ctx.prepareAiStems('A', track, {}, { cachedOnly: true });
-    assert.equal(separated, 0, 'loading cannot start a new AI job');
+    vm.runInContext(source.slice(source.indexOf('async function prepareAiStems('), source.indexOf('// AI stems are automatic')), ctx);
     await ctx.prepareAiStems('A', track, {});
-    assert.equal(separated, 1, 'explicit AI preparation still works');
+    assert.equal(separated, 0, 'a track no longer on any deck is not separated');
+    ctx.DECKS.push('A');
+    ctx.mixer.decks.A = { track };
+    await ctx.prepareAiStems('A', track, {});
+    assert.equal(separated, 1, 'loading a track separates it');
+    assert.equal(cached, 1, 'the new stems go onto the deck');
     ctx.api.stems.status = async () => ({ available: true, ready: true });
-    await ctx.prepareAiStems('A', track, {}, { cachedOnly: true });
-    assert.equal(cached, 1, 'cached AI stems still load automatically');
+    await ctx.prepareAiStems('A', track, {});
+    assert.equal(separated, 1, 'cached AI stems are not separated again');
+    assert.equal(cached, 2, 'cached AI stems load automatically');
   }
   const workerCode = source.slice(source.indexOf('let analysisWorker ='), source.indexOf('// Decoding a whole song')).replace('export function analyse', 'function analyse');
   let timeout;

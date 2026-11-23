@@ -25,18 +25,23 @@ let provider = null;
 // CPU settings, measured on a Snapdragon X Plus (8 cores): memory arena off cuts
 // RAM from ~4.8 GB to ~0.5 GB; 4 threads is fastest and leaves cores for audio and the UI.
 // Bigger processors get more: half the logical cores, between 4 and 8.
+// Memory pattern off: with it on (and the arena off) the runtime asks for every
+// intermediate result as one multi-gigabyte block. On Linux that request goes to
+// Electron's own allocator, which aborts the whole app instead of serving it.
 const CPU_THREADS = Math.min(8, Math.max(4, Math.floor(require('os').availableParallelism() / 2)));
+const CPU_OPTIONS = { executionProviders: ['cpu'], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false, intraOpNumThreads: CPU_THREADS };
 async function getSession() {
   if (session) return session;
   ort = require(workerData.runtimePath);
-  const cpu = { executionProviders: ['cpu'], graphOptimizationLevel: 'all', enableCpuMemArena: false, intraOpNumThreads: CPU_THREADS };
-  try {
-    session = await ort.InferenceSession.create(workerData.modelPath, { executionProviders: ['dml'], graphOptimizationLevel: 'all', enableMemPattern: false });
-    provider = 'dml';
-  } catch {
-    session = await ort.InferenceSession.create(workerData.modelPath, cpu);
-    provider = 'cpu';
+  if (process.platform === 'win32') {
+    try {
+      session = await ort.InferenceSession.create(workerData.modelPath, { executionProviders: ['dml'], graphOptimizationLevel: 'all', enableMemPattern: false });
+      provider = 'dml';
+      return session;
+    } catch {}
   }
+  session = await ort.InferenceSession.create(workerData.modelPath, CPU_OPTIONS);
+  provider = 'cpu';
   return session;
 }
 
@@ -46,7 +51,7 @@ async function run(feeds) {
     return await session.run(feeds);
   } catch (err) {
     if (provider !== 'dml') throw err;
-    session = await ort.InferenceSession.create(workerData.modelPath, { executionProviders: ['cpu'], graphOptimizationLevel: 'all', enableCpuMemArena: false, intraOpNumThreads: CPU_THREADS });
+    session = await ort.InferenceSession.create(workerData.modelPath, CPU_OPTIONS);
     provider = 'cpu';
     return session.run(feeds);
   }

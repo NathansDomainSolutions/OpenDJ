@@ -76,7 +76,7 @@ Validation: `npm test`, `npm run test:ui`, `npm run test:load`, `npm run test:fx
 
 - Track drops prepare waveforms, beat data and scratch samples in a background worker. Audio reads avoid sending whole files through IPC, and PCM copies yield between small chunks. Failed or stalled preparation reports an error instead of switching to heavy work on the UI thread.
 - Waveforms follow resize notifications instead of forcing page layout on every animation frame.
-- New AI stem separation starts only when you click **Prepare AI stems**, one loaded track at a time. Cached AI stems still load automatically; the instant stem controls work while new AI stems are unprepared.
+- AI stem separation is automatic: loading a track separates it in the background, one track at a time, and cached AI stems load straight away. The instant stem controls work until the AI stems are ready.
 - Added a full-length stereo drag-and-drop regression with rapid track replacement, plus worker recovery, timeout and sample-transfer tests. Run it with `npm run test:load`.
 
 ## What's new in 0.3.9-beta
@@ -146,7 +146,7 @@ Validation: `npm test`, `npm run test:ui`, `npm run test:load`, `npm run test:fx
 - **Bars and sync:** time signature (3/4 or 4/4) and beat 1 are detected per track; **Sync** lines up bars, not just beats. A bar counter shows where you are (`bar 3 · ●●●○`), and **Beat 1** / **4/4** fix the grid by hand.
 - **DROP** (V / N): one press builds up over the next bar or two (loop roll 1 → ⅛ beat, high-pass sweep, noise riser) and drops on beat 1, with the track carrying on exactly in time (slip mode). Press again to cancel.
 - **SFX tab:** ten dubstep / dariacore one-shots (air horn, dub siren, laser, sub drop, wobble, riser, rewind and more), synthesized live, optionally quantized to the beat.
-- **AI stems:** real model-separated vocals / drums / instruments. With an NVIDIA GPU and the optional PyTorch setup (see `src/stems-gpu.py`), MelBand RoFormer + HT-Demucs fine-tuned run on the GPU (~1 minute per track); otherwise HT-Demucs runs on the CPU (**Get AI stems** downloads its model). DSP stems stay as the instant fallback.
+- **AI stems:** real model-separated vocals / drums / instruments. With an NVIDIA GPU and the optional PyTorch setup (see `src/stems-gpu.py`), MelBand RoFormer + HT-Demucs fine-tuned run on the GPU (~1 minute per track); otherwise HT-Demucs runs on the CPU (the app downloads its model on first start). DSP stems stay as the instant fallback.
 - **Search:** a **YouTube / Spotify** switch. Spotify searches the catalogue (needs a free app key) and fetches the matching YouTube upload for the audio.
 - **Space bar** pauses everything and resumes the same decks; smoother zoom, animations, and a desktop launcher (`Start OscarDJ.cmd`).
 
@@ -173,7 +173,7 @@ Your library and downloads live in `%APPDATA%\OscarDJ` on Windows, `~/Library/Ap
 - **Automatic BPM and beat grid** detection on first load, with ÷2 / ×2 / TAP / BEAT to fix the grid by hand.
 - **Key detection** (Camelot + key name), **key shift** (♭/♯ without changing tempo), **key lock** (tempo without changing pitch) and **MATCH** to put a deck in a key that mixes with the other deck's, tuned to it.
 - **Stems**: turn vocals, drums or instruments on and off per deck in real time (DSP separation, approximate — see `docs/new-features/key-and-stems.md`).
-- **AI stems (prototype)**: with the HT-Demucs model and ONNX Runtime installed, click **Prepare AI stems** to process the loaded tracks one at a time. Cached stems load automatically, and the stem buttons switch to the AI stems when ready — see `docs/new-features/ai-stems-plan.md`.
+- **AI stems (prototype)**: the app downloads the HT-Demucs model on first start and separates each track when it is loaded, one at a time. Cached stems load automatically, and the stem buttons switch to the AI stems when ready — see `docs/new-features/ai-stems-plan.md`.
 - **Mixer** with trim, 3-band EQ (kills at the bottom), one-knob filter (left = low-pass, right = high-pass), channel faders with meters, a crossfader with Blend or Cut curves, and a limiter on the master.
 - **Scrolling waveforms** that stay beat-aligned across both decks, plus an overview you can click to seek.
 - **Library** for your own files (drag them into the window or use Add files), sortable by any column, with marks for the tracks that fit the deck on air in tempo and key.
