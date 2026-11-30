@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
 
 const require = createRequire(import.meta.url);
 const { LibraryDb } = require('../src/library-db.js');
@@ -186,18 +187,20 @@ assert.equal(parseSeratoMarkers2(Buffer.from('garbage')).cues.length, 0);
 
 // ---------------------------------------------------------------- Rekordbox XML
 
+// Rekordbox writes locations as file://localhost/<absolute path> (with the drive letter on Windows).
+const rbLoc = (p) => pathToFileURL(path.resolve(p)).href.replace(/^file:\/\/\//, 'file://localhost/');
 const rbXml = `<?xml version="1.0" encoding="UTF-8"?>
 <DJ_PLAYLISTS Version="1.0.0">
   <PRODUCT Name="rekordbox" Version="6.8.5" Company="AlphaTheta"/>
   <COLLECTION Entries="2">
-    <TRACK TrackID="11" Name="Night &amp; Day" Artist="Lumen" Album="" Genre="House" Kind="MP3 File" TotalTime="245" Year="2021" AverageBpm="124.00" Comments="" PlayCount="7" Rating="204" Location="file://localhost/music/Night%20Day.mp3" Tonality="Am">
+    <TRACK TrackID="11" Name="Night &amp; Day" Artist="Lumen" Album="" Genre="House" Kind="MP3 File" TotalTime="245" Year="2021" AverageBpm="124.00" Comments="" PlayCount="7" Rating="204" Location="${rbLoc('/music/Night Day.mp3')}" Tonality="Am">
       <TEMPO Inizio="0.120" Bpm="124.00" Metro="4/4" Battito="3"/>
       <TEMPO Inizio="60.120" Bpm="124.00" Metro="4/4" Battito="3"/>
       <POSITION_MARK Name="Intro" Type="0" Start="0.120" Num="0" Red="40" Green="226" Blue="20"/>
       <POSITION_MARK Name="" Type="4" Start="30.0" End="37.742" Num="2" Red="255" Green="0" Blue="0"/>
       <POSITION_MARK Name="" Type="0" Start="15.0" Num="-1"/>
     </TRACK>
-    <TRACK TrackID="12" Name="Wander" Artist="Band" Location="file://localhost/music/Wander.flac" AverageBpm="98.00">
+    <TRACK TrackID="12" Name="Wander" Artist="Band" Location="${rbLoc('/music/Wander.flac')}" AverageBpm="98.00">
       <TEMPO Inizio="0.5" Bpm="98.00" Metro="4/4" Battito="1"/>
       <TEMPO Inizio="10.5" Bpm="99.10" Metro="4/4" Battito="1"/>
     </TRACK>
