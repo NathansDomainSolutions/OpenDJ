@@ -3,7 +3,7 @@
 // The renderer never touches the filesystem or spawns processes directly;
 // everything goes through the IPC handlers below.
 
-const { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, safeStorage, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, net, Menu, safeStorage, powerSaveBlocker, utilityProcess } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = fs.promises;
@@ -641,7 +641,8 @@ async function scanFolder(dir, limit = 200000) {
 const STEM_MODEL = 'htdemucs_fp16weights.onnx';
 const STEM_NAMES = ['drums', 'bass', 'other', 'vocals'];
 let stemWorker = null;
-let stemProvider = null; // 'dml' (graphics card) or 'cpu', once the worker has loaded the model
+let stemProvider = null;
+const stemsHeld = () => !!(liveCtl?.live.perf && liveCtl?.live.playing); // Live mode, a deck playing // 'dml' (graphics card) or 'cpu', once the worker has loaded the model
 const stemJobs = new Map(); // trackId -> { promise, resolve, reject }
 let stemQueue = Promise.resolve();
 
@@ -723,12 +724,19 @@ function cachedStems(id) {
 
 function getStemWorker(setup) {
   if (stemWorker) return stemWorker;
-  const { Worker } = require('node:worker_threads');
-  stemWorker = new Worker(path.join(__dirname, 'stems-worker.js'), { workerData: { modelPath: setup.model, runtimePath: setup.runtime } });
-  stemWorker.postMessage({ type: 'hold', on: !!liveCtl?.live.playing });
+  // Its own process at below-normal priority: the separation gets every spare core at full speed,
+  // and Windows (or macOS / Linux) hands the decks and the window the processor first.
+  const data = { modelPath: setup.model, runtimePath: setup.runtime, skipDml: !!prefs.stemsNoDml };
+  stemWorker = utilityProcess.fork(path.join(__dirname, 'stems-worker.js'), [JSON.stringify(data)], { serviceName: 'OscarDJ stems', stdio: 'ignore' });
+  stemWorker.postMessage({ type: 'hold', on: stemsHeld() });
   stemWorker.on('message', (m) => {
     const job = stemJobs.get(m.jobId);
     if (m.provider) stemProvider = m.provider;
+    if (m.type === 'dmlFailed' && !prefs.stemsNoDml) {
+      // The graphics card couldn't run the model (out of memory on most laptop chips): don't try it again.
+      prefs.stemsNoDml = true;
+      savePrefs();
+    }
     if (m.type === 'progress') mainWindow?.webContents.send('stems:progress', { trackId: m.jobId, done: m.done, total: m.total });
     if (!job) return;
     if (m.type === 'done') job.resolve({ ms: m.ms });
@@ -857,17 +865,21 @@ function separateStems(id, left, right) {
     reject = rej;
   });
   stemJobs.set(id, { promise, resolve, reject });
-  const onCpu = () => {
+  const onCpu = async () => {
     if (!setup.available) throw new Error('GPU separation failed and the CPU model is not installed.');
-    getStemWorker(setup).postMessage({ type: 'separate', jobId: id, left, right, outDir: stemDir(id) }, [left.buffer, right.buffer]);
+    // The audio goes over in a temp file (left then right, raw float32): a long track is hundreds of MB.
+    const input = path.join(app.getPath('temp'), `cdj-stems-${safeId(id)}.f32`);
+    await fsp.writeFile(input, Buffer.from(left.buffer, left.byteOffset, left.byteLength));
+    await fsp.appendFile(input, Buffer.from(right.buffer, right.byteOffset, right.byteLength));
+    getStemWorker(setup).postMessage({ type: 'separate', jobId: id, input, length: left.length, outDir: stemDir(id) });
   };
   stemQueue = stemQueue.then(async () => {
     try {
-      // On the processor a separation takes every core it can get: while a deck plays it waits
-      // (the graphics card doesn't compete with the audio, so it carries on).
-      while (!gpu && liveCtl?.live.playing) await new Promise((r) => setTimeout(r, 2000));
+      // The processor separation runs at low priority, so it carries on while decks play.
+      // In Live mode it waits for a quiet moment, as that mode promises.
+      while (!gpu && stemsHeld()) await new Promise((r) => setTimeout(r, 2000));
       if (!findTrack(id)) throw new Error('Track not found');
-      if (!gpu) onCpu();
+      if (!gpu) await onCpu();
       else {
         try {
           stemProvider = 'cuda';
@@ -877,7 +889,7 @@ function separateStems(id, left, right) {
         } catch (err) {
           console.error(err.message);
           stemProvider = null;
-          onCpu(); // the worker resolves/rejects the job as before
+          await onCpu(); // the worker resolves/rejects the job as before
         }
       }
     } catch (err) {
@@ -1134,7 +1146,7 @@ app.whenReady().then(async () => {
   }
   loadPrefs();
   registerLibrary({ ipcMain, dialog, shell, app, fs, fsp, path, getWindow: () => mainWindow, getDb: () => db, library: () => library, findTrack, saveLibrary, importLocalFiles, scanFolder, publicTrack, prefs, savePrefs, paths, AUDIO_EXTENSIONS, offline: (w) => offline(w) });
-  liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs, onPlaying: (on) => stemWorker?.postMessage({ type: 'hold', on }) });
+  liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs, onChange: () => stemWorker?.postMessage({ type: 'hold', on: stemsHeld() }) });
   registerIpc();
   createWindow();
   app.on('activate', () => {
@@ -1145,6 +1157,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   liveCtl?.quit();
   stopGpuServer();
+  stemWorker?.kill();
   for (const c of activeDownloads.values()) c.abort();
   writeLibraryNow();
   db?.close();

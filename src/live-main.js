@@ -111,17 +111,21 @@ function writeTracklist(wavFiles, tracks, title) {
 
 // ---------------------------------------------------------------- the IPC
 
-function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow, prefs, savePrefs, onPlaying }) {
+function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow, prefs, savePrefs, onChange }) {
   const live = { perf: false, playing: false };
   let blocker = null;
   let rec = null; // { writer, files, started, sampleRate, bits, base }
 
   const recFolder = () => prefs.recFolder || path.join(app.getPath('music'), 'OscarDJ Recordings');
 
-  ipcMain.handle('live:setPerf', (_e, on) => (live.perf = !!on));
+  ipcMain.handle('live:setPerf', (_e, on) => {
+    live.perf = !!on;
+    onChange?.(live);
+    return live.perf;
+  });
   ipcMain.on('live:playing', (_e, on) => {
     live.playing = !!on;
-    onPlaying?.(live.playing);
+    onChange?.(live);
     if (live.playing && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep');
     else if (!live.playing && blocker != null) {
       powerSaveBlocker.stop(blocker);

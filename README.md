@@ -12,9 +12,15 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.5.2-beta: AI stems at full speed again
+
+- **Stems no longer wait for the decks to stop.** In 0.5.0 a separation waited if a deck was playing when it started, and 0.5.1 also paused it mid-job. In a normal set (loading the next track while one plays) that held stems back for minutes: one track took 8 minutes instead of about 2. Now the separation runs straight through in its own **low-priority process**, so the processor serves the decks and the window first and the separator gets everything left over. On a Snapdragon X Plus a 200-second track separates in about 2½ minutes while two decks play, and the page holds 60 fps. Live mode still waits for a quiet moment, as it says.
+- **No wasted graphics-card attempt.** On laptop chips where DirectML runs out of memory for the model, the app used to try it at the start of every session before falling back to the processor. It now remembers the failure, which saves about 6 seconds on the first track.
+- The separator gets its audio through a temp file instead of one huge message, so long tracks are safe.
+
 ## What's new in 0.5.1-beta: smoother on slower and ARM laptops
 
-- **AI stems no longer stutter the decks.** A separation now pauses between segments whenever a deck plays and carries on when the decks stop. Before, it only waited before it started, so pressing play mid-job could stutter for minutes (it uses every core it's given, or through DirectML the same graphics chip that draws the window).
+- **AI stems no longer stutter the decks.** (0.5.2 does this better, without the wait.)
 - **No more waveform hitches.** The scrolling waveform used to be fully redrawn every few seconds (~50 ms on a Snapdragon X laptop: a dropped frame each time). Now it slides along, drawing only the new part.
 - **Less work every frame.** The overviews redraw only when something visible changed. Meters and the beat-match dot move with transforms instead of layout. The phrase font is no longer looked up every frame. Main-thread work while two decks play is down about 20%, layouts about 40%.
 - `npm run test:perf` measures frame times with two decks playing (`PERF_FILES=a.m4a;b.m4a` for real music).
@@ -40,7 +46,7 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 ### Playing live
 - **Auto gain**: every track's loudness is measured (EBU R128 LUFS) and brought to a target (Settings → Playing live); channel meters are pre-fader.
 - **Record the mix** (● Rec): a WAV straight to disk (16 or 24-bit), playable even after a crash, with a **.cue and .txt tracklist** made from what was on air.
-- **Decks on air are protected**: loading over one needs Shift. The computer stays awake while a deck plays. AI stems on the processor wait until no deck plays.
+- **Decks on air are protected**: loading over one needs Shift. The computer stays awake while a deck plays. In Live mode, AI stems on the processor wait until no deck plays.
 - **Live mode** (top bar): no network at all. **Crash recovery**: if the page goes down, it reloads with the decks where they were; after an unclean exit, the next start offers to restore them.
 
 ### The library

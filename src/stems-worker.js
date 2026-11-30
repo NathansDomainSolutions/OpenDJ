@@ -7,7 +7,16 @@
 //      { type: 'done', jobId, files: { drums, bass, other, vocals }, ms }
 //      { type: 'error', jobId, message }
 
-const { parentPort, workerData } = require('node:worker_threads');
+// Runs as an Electron utility process (the app) or a worker thread (tests).
+let parentPort;
+let workerData;
+if (process.parentPort) {
+  parentPort = { postMessage: (m) => process.parentPort.postMessage(m), on: (_ev, fn) => process.parentPort.on('message', (e) => fn(e.data)) };
+  workerData = JSON.parse(process.argv[process.argv.length - 1]);
+  try {
+    require('node:os').setPriority(10); // below normal: the decks and the window come first
+  } catch {}
+} else ({ parentPort, workerData } = require('node:worker_threads'));
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -21,9 +30,7 @@ let session = null;
 let ort = null;
 let provider = null;
 
-// While a deck plays, a separation pauses between segments: a run takes every core it is given
-// (or, through DirectML, the same graphics chip that draws the window), and the decks come first.
-// It used to wait only before starting, so pressing play mid-job stuttered for minutes.
+// In Live mode, while a deck plays, a separation pauses between segments (main sends 'hold').
 let hold = false;
 let released = [];
 const unheld = () => (hold ? new Promise((r) => released.push(r)) : null);
@@ -40,12 +47,14 @@ const CPU_OPTIONS = { executionProviders: ['cpu'], graphOptimizationLevel: 'all'
 async function getSession() {
   if (session) return session;
   ort = require(workerData.runtimePath);
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && !workerData.skipDml) {
     try {
       session = await ort.InferenceSession.create(workerData.modelPath, { executionProviders: ['dml'], graphOptimizationLevel: 'all', enableMemPattern: false });
       provider = 'dml';
       return session;
-    } catch {}
+    } catch {
+      parentPort.postMessage({ type: 'dmlFailed' });
+    }
   }
   session = await ort.InferenceSession.create(workerData.modelPath, CPU_OPTIONS);
   provider = 'cpu';
@@ -58,6 +67,7 @@ async function run(feeds) {
     return await session.run(feeds);
   } catch (err) {
     if (provider !== 'dml') throw err;
+    parentPort.postMessage({ type: 'dmlFailed' });
     session = await ort.InferenceSession.create(workerData.modelPath, CPU_OPTIONS);
     provider = 'cpu';
     return session.run(feeds);
@@ -89,8 +99,16 @@ function writeWav(file, L, R) {
   fs.renameSync(tmp, file);
 }
 
-async function separate({ jobId, left, right, outDir }) {
+function readInput(file, n) {
+  const buf = fs.readFileSync(file);
+  fs.rmSync(file, { force: true });
+  const all = new Float32Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + n * 8));
+  return [all.subarray(0, n), all.subarray(n, 2 * n)];
+}
+
+async function separate({ jobId, left, right, input: inputFile, length, outDir }) {
   const t0 = Date.now();
+  if (inputFile) [left, right] = readInput(inputFile, length);
   const s = await getSession();
   const n = left.length;
   const out = STEM_ORDER.map(() => [new Float32Array(n), new Float32Array(n)]);
