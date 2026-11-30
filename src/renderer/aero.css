@@ -300,7 +300,7 @@ input[type='range']::-webkit-slider-runnable-track { background: var(--well); bo
 .meter-v .meter-fill { background: linear-gradient(0deg, #35e06a 0 62%, #ffd23c 62% 86%, #ff4257 86%); }
 .meter-h::after, .meter-v::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(90deg, transparent 0 3px, rgba(0, 0, 0, 0.5) 3px 4px); }
 .meter-v::after { background: repeating-linear-gradient(0deg, transparent 0 3px, rgba(0, 0, 0, 0.5) 3px 4px); }
-.meter-peak { background: #fff; opacity: 0.9; }
+.meter-peak { --peak: #fff; opacity: 0.9; }
 
 /* ------------------------------------------------------------------ screens: dark glass, in every theme */
 .wave-row, .overview, .time, .bpm, .mv, .xypad {

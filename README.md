@@ -12,6 +12,13 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.5.1-beta: smoother on slower and ARM laptops
+
+- **AI stems no longer stutter the decks.** A separation now pauses between segments whenever a deck plays and carries on when the decks stop. Before, it only waited before it started, so pressing play mid-job could stutter for minutes (it uses every core it's given, or through DirectML the same graphics chip that draws the window).
+- **No more waveform hitches.** The scrolling waveform used to be fully redrawn every few seconds (~50 ms on a Snapdragon X laptop: a dropped frame each time). Now it slides along, drawing only the new part.
+- **Less work every frame.** The overviews redraw only when something visible changed. Meters and the beat-match dot move with transforms instead of layout. The phrase font is no longer looked up every frame. Main-thread work while two decks play is down about 20%, layouts about 40%.
+- `npm run test:perf` measures frame times with two decks playing (`PERF_FILES=a.m4a;b.m4a` for real music).
+
 ## What's new in 0.5.0-beta: ready for a gig
 
 ### Headphones

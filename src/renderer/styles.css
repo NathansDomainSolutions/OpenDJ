@@ -103,9 +103,13 @@ input[type='range']::-webkit-slider-runnable-track { background: var(--panel-3);
 .meter-v { width: 4px; height: 100%; }
 .meter-fill { position: absolute; inset: 0; background: linear-gradient(90deg, var(--cc) 0 70%, var(--warn) 70% 88%, var(--bad) 88%); clip-path: inset(0 100% 0 0); }
 .meter-v .meter-fill { background: linear-gradient(0deg, var(--cc) 0 70%, var(--warn) 70% 88%, var(--bad) 88%); clip-path: inset(100% 0 0 0); }
-.meter-peak { position: absolute; background: var(--text); opacity: 0.8; }
-.meter-h .meter-peak { top: 0; bottom: 0; width: 2px; left: 0; }
-.meter-v .meter-peak { left: 0; right: 0; height: 2px; bottom: 0; }
+/* The peak hold spans the meter and is slid with a transform (no layout per frame); its line is the ::after. */
+.meter-peak { position: absolute; inset: 0; opacity: 0.8; will-change: transform; --peak: var(--text); }
+.meter-peak::after { content: ''; position: absolute; background: var(--peak); }
+.meter-h .meter-peak { transform: translateX(-100%); }
+.meter-h .meter-peak::after { top: 0; bottom: 0; right: 0; width: 2px; }
+.meter-v .meter-peak { transform: translateY(100%); }
+.meter-v .meter-peak::after { left: 0; right: 0; top: 0; height: 2px; }
 
 /* ------------------------------------------------------------------ waveforms */
 .waves { position: relative; padding: 4px 16px 6px; display: grid; gap: 4px; }
@@ -952,7 +956,7 @@ body.decks-4 .console:has(#mvCenter:not([hidden])) .mixer .xypad { aspect-ratio:
 .phase[hidden] { display: none; }
 .phase-bar { position: relative; flex: none; width: 52px; height: 4px; border-radius: 2px; background: var(--panel-3); }
 .phase-bar::before { content: ''; position: absolute; left: calc(50% - 0.5px); top: -3px; bottom: -3px; width: 1px; background: var(--muted); opacity: 0.6; }
-.phase-bar i { position: absolute; top: -2px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--warn); }
+.phase-bar i { position: absolute; top: -2px; left: 0; width: 8px; height: 8px; margin-left: -4px; will-change: transform; border-radius: 50%; background: var(--warn); }
 .phase.locked .phase-bar i { background: var(--cc); }
 .phase.locked .phase-ms { color: var(--cc); }
 

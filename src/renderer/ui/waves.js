@@ -118,13 +118,52 @@ function drawBands(ctx, wave, W, mid, half, from, per) {
 // The scrolling waveform is drawn once onto a long strip (three views wide) and then only
 // slid along each frame: the picture stays the same from frame to frame instead of being
 // re-sampled at every position (which shimmered), and a frame costs one image copy.
+// As the track plays the strip is slid along before the view reaches its end: the part
+// still in view is copied across and only the new columns are drawn (a whole redraw took
+// ~50 ms on a Snapdragon laptop, a hitch every few seconds; a slide is a few milliseconds).
 const strips = {};
+function slideStrip(s, wave, left, right) {
+  const width = s.canvas.width;
+  const viewMid = ((left + right) / 2 - s.t0) * s.pps; // view centre, in strip pixels
+  const shift = Math.round(viewMid - width / 2);
+  const viewW = (right - left) * s.pps;
+  if (Math.abs(shift) < viewW / 4) return true; // still near the middle
+  if (Math.abs(shift) >= width - viewW) return false; // jumped too far: draw it all again
+  const spare = (s.spare ||= document.createElement('canvas'));
+  if (spare.width !== width || spare.height !== s.H) {
+    spare.width = width;
+    spare.height = s.H;
+  }
+  const ctx = spare.getContext('2d');
+  ctx.clearRect(0, 0, width, s.H);
+  ctx.drawImage(s.canvas, Math.max(0, shift), 0, width - Math.abs(shift), s.H, Math.max(0, -shift), 0, width - Math.abs(shift), s.H);
+  s.t0 += shift / s.pps;
+  s.t1 += shift / s.pps;
+  // New columns, plus a few already shown so the band order at the seam matches (clipped off).
+  const R = 4;
+  const x0 = shift > 0 ? width - shift - R : 0;
+  const x1 = shift > 0 ? width : -shift + R;
+  const per = wave.rate / s.pps;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(shift > 0 ? width - shift : 0, 0, Math.abs(shift), s.H);
+  ctx.clip();
+  ctx.translate(x0, 0);
+  const dpr = window.devicePixelRatio || 1;
+  drawBands(ctx, wave, x1 - x0, s.H / 2, s.H / 2 - 3 * dpr, s.t0 * wave.rate + x0 * per, per);
+  ctx.restore();
+  [s.canvas, s.spare] = [spare, s.canvas];
+  return true;
+}
+
 function stripFor(name, wave, pps, left, W, H) {
   let s = strips[name];
   const right = left + W / pps;
   const now = performance.now();
-  const fits = s && s.wave === wave && s.H === H && s.bands === INK.bands && left >= s.t0 && right <= s.t1;
+  const same = s && s.wave === wave && s.H === H && s.bands === INK.bands;
   const scale = s ? pps / s.pps : 1;
+  if (same && Math.abs(scale - 1) < 0.03 && slideStrip(s, wave, left, right) && left >= s.t0 && right <= s.t1) return s;
+  const fits = same && left >= s.t0 && right <= s.t1;
   // A small change of scale (a tempo move, sync following a drummer) just stretches the strip;
   // a zoom redraws it, at most 12 times a second while the zoom is moving.
   if (fits && (Math.abs(scale - 1) < 0.03 || (now - s.made < 80 && scale > 0.5 && scale < 2))) return s;
@@ -142,6 +181,12 @@ function stripFor(name, wave, pps, left, W, H) {
   drawBands(ctx, wave, width, H / 2, H / 2 - 3 * dpr, s.t0 * wave.rate, wave.rate / pps);
   return s;
 }
+
+// The page's font, read once (getComputedStyle every frame forces a style pass) and again
+// when the body's theme or font settings change.
+let fontCache = null;
+new MutationObserver(() => (fontCache = null)).observe(document.body, { attributes: true });
+const bodyFont = () => (fontCache ??= getComputedStyle(document.body).fontFamily);
 
 // Ruler: [length px, opacity] for bar, beat, ½, ¼, ⅛, ⅟₁₆ lines, and each level's share of a beat.
 const RULER = [[14, 0.6], [10, 0.38], [7, 0.26], [5, 0.19], [3.5, 0.14], [2.5, 0.1]];
@@ -206,7 +251,7 @@ function drawScrolling(name, pos) {
     // Phrases: a coloured strip along the top, and the section's name where it starts.
     const phrases = deck.track?.phrases;
     if (phrases?.length) {
-      ctx.font = `600 ${9 * dpr}px ${getComputedStyle(document.body).fontFamily}`;
+      ctx.font = `600 ${9 * dpr}px ${bodyFont()}`;
       phrases.forEach((p, i) => {
         const x0 = x(p.start);
         const x1 = x(phrases[i + 1]?.start ?? deck.duration);
@@ -277,8 +322,14 @@ function drawOverview(name, pos) {
   const ctx = canvas.getContext('2d');
   const W = canvas.width;
   const H = canvas.height;
+  // The playhead moves a pixel every fraction of a second: redraw only when something shows a change.
+  const d = ui[name];
+  const grabbing = canvas.classList.contains('grabbing');
+  const key = [W, H, deck.buffer && deck.duration ? Math.round((pos / deck.duration) * W * 2) : -1, deck.loop?.start, deck.loop?.end, deck.cuePoint,
+    deck.track?.cues, deck.track?.cueInfo, deck.track?.phrases, grabbing, document.body.dataset.theme].join('|');
+  if (!resized && d.overKey === key && d.overWave === state.waves[name] && d.overImg === state.overviewImg[name] && d.overBands === INK.bands) return;
   ctx.clearRect(0, 0, W, H);
-  if (!deck.buffer || !state.waves[name]) return;
+  if (!deck.buffer || !state.waves[name]) return Object.assign(d, { overKey: key, overWave: state.waves[name], overImg: state.overviewImg[name], overBands: INK.bands });
   if (resized || !state.overviewImg[name]) state.overviewImg[name] = buildOverviewImage(name);
   ctx.drawImage(state.overviewImg[name], 0, 0);
   const dpr = window.devicePixelRatio || 1;
@@ -305,6 +356,7 @@ function drawOverview(name, pos) {
   const grabbed = canvas.classList.contains('grabbing');
   if (grabbed) ctx.fillStyle = `rgb(${ACCENT[name].join(',')})`;
   ctx.fillRect(x - (grabbed ? 1.5 : 0.5) * dpr, 0, (grabbed ? 3 : 2) * dpr, H);
+  Object.assign(d, { overKey: key, overWave: state.waves[name], overImg: state.overviewImg[name], overBands: INK.bands });
 }
 
 // ---------------------------------------------------------------- meters and readouts
@@ -323,10 +375,10 @@ function setMeter(el, db) {
   m.shown = key;
   if (m.horizontal) {
     m.fill.style.clipPath = `inset(0 ${100 - level}% 0 0)`;
-    m.peak.style.left = `calc(${held}% - 2px)`;
+    m.peak.style.transform = `translateX(${held - 100}%)`;
   } else {
     m.fill.style.clipPath = `inset(${100 - level}% 0 0 0)`;
-    m.peak.style.bottom = `calc(${held}% - 2px)`;
+    m.peak.style.transform = `translateY(${100 - held}%)`;
   }
 }
 
@@ -349,7 +401,7 @@ function drawBeatGap(name) {
   if (ms == null) return;
   const halfBeat = 30000 / mixer.decks[name].effectiveBpm;
   const x = Math.sign(ms) * Math.sqrt(Math.min(1, Math.abs(ms) / halfBeat));
-  d.phaseDot.style.left = `${(50 + 46 * x).toFixed(1)}%`;
+  d.phaseDot.style.transform = `translateX(${((50 + 46 * x) * 0.52).toFixed(1)}px)`; // the bar is 52 px: a transform, not a layout
   d.phase.classList.toggle('locked', Math.abs(ms) < 5);
   setText(d.phaseMs, Math.abs(ms) < 1 ? 'on beat' : `${ms > 0 ? '+' : '−'}${Math.round(Math.abs(ms))} ms`);
 }

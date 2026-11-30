@@ -725,6 +725,7 @@ function getStemWorker(setup) {
   if (stemWorker) return stemWorker;
   const { Worker } = require('node:worker_threads');
   stemWorker = new Worker(path.join(__dirname, 'stems-worker.js'), { workerData: { modelPath: setup.model, runtimePath: setup.runtime } });
+  stemWorker.postMessage({ type: 'hold', on: !!liveCtl?.live.playing });
   stemWorker.on('message', (m) => {
     const job = stemJobs.get(m.jobId);
     if (m.provider) stemProvider = m.provider;
@@ -1133,7 +1134,7 @@ app.whenReady().then(async () => {
   }
   loadPrefs();
   registerLibrary({ ipcMain, dialog, shell, app, fs, fsp, path, getWindow: () => mainWindow, getDb: () => db, library: () => library, findTrack, saveLibrary, importLocalFiles, scanFolder, publicTrack, prefs, savePrefs, paths, AUDIO_EXTENSIONS, offline: (w) => offline(w) });
-  liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs });
+  liveCtl = registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow: () => mainWindow, prefs, savePrefs, onPlaying: (on) => stemWorker?.postMessage({ type: 'hold', on }) });
   registerIpc();
   createWindow();
   app.on('activate', () => {

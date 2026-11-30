@@ -111,7 +111,7 @@ function writeTracklist(wavFiles, tracks, title) {
 
 // ---------------------------------------------------------------- the IPC
 
-function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow, prefs, savePrefs }) {
+function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow, prefs, savePrefs, onPlaying }) {
   const live = { perf: false, playing: false };
   let blocker = null;
   let rec = null; // { writer, files, started, sampleRate, bits, base }
@@ -121,6 +121,7 @@ function registerLive({ ipcMain, app, dialog, powerSaveBlocker, shell, getWindow
   ipcMain.handle('live:setPerf', (_e, on) => (live.perf = !!on));
   ipcMain.on('live:playing', (_e, on) => {
     live.playing = !!on;
+    onPlaying?.(live.playing);
     if (live.playing && blocker == null) blocker = powerSaveBlocker.start('prevent-display-sleep');
     else if (!live.playing && blocker != null) {
       powerSaveBlocker.stop(blocker);

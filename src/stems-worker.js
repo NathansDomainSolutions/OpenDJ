@@ -21,6 +21,13 @@ let session = null;
 let ort = null;
 let provider = null;
 
+// While a deck plays, a separation pauses between segments: a run takes every core it is given
+// (or, through DirectML, the same graphics chip that draws the window), and the decks come first.
+// It used to wait only before starting, so pressing play mid-job stuttered for minutes.
+let hold = false;
+let released = [];
+const unheld = () => (hold ? new Promise((r) => released.push(r)) : null);
+
 // The graphics card (DirectML) when it can hold the model, else the CPU.
 // CPU settings, measured on a Snapdragon X Plus (8 cores): memory arena off cuts
 // RAM from ~4.8 GB to ~0.5 GB; 4 threads is fastest and leaves cores for audio and the UI.
@@ -98,6 +105,7 @@ async function separate({ jobId, left, right, outDir }) {
   const fade = (i) => Math.min(1, (i + 1) / OVERLAP, (SEG - i) / OVERLAP);
 
   for (let k = 0; k < starts.length; k++) {
+    while (hold) await unheld();
     const start = starts[k];
     const len = Math.min(SEG, n - start);
     input.fill(0);
@@ -137,6 +145,11 @@ async function separate({ jobId, left, right, outDir }) {
 }
 
 parentPort.on('message', async (msg) => {
+  if (msg?.type === 'hold') {
+    hold = !!msg.on;
+    if (!hold) released.splice(0).forEach((r) => r());
+    return;
+  }
   if (msg?.type !== 'separate') return;
   try {
     const r = await separate(msg);
