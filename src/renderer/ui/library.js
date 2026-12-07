@@ -219,6 +219,20 @@ function rowHtml(t) {
   </tr>`;
 }
 
+/**
+ * Re-render once before the next frame, however often it's asked for in between: a deck load or
+ * a sync changes several things at once, and each full render filters and sorts the whole
+ * library. Skipped while the library is hidden (showing the tab renders it).
+ */
+let queued = 0;
+export function renderLibraryQueued() {
+  if (queued || !$('.panel[data-panel="library"]').classList.contains('on')) return;
+  queued = requestAnimationFrame(() => {
+    queued = 0;
+    renderLibrary();
+  });
+}
+
 /** Re-render shortly (tempo, key and crossfader moves change what matches); skipped while the library is hidden. */
 let soon = 0;
 export function renderLibrarySoon() {

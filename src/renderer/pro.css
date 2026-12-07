@@ -15,13 +15,6 @@
 .keyrow .label { min-width: 0; }
 .keyrow .key-read { max-width: 118px; }
 .jump-size { min-width: 26px; }
-.grid-wrap { position: relative; display: inline-flex; }
-.grid-pop {
-  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 40; display: flex; align-items: center; gap: 4px; padding: 6px 8px;
-  background: var(--panel, #141417); border: 1px solid var(--line-2, rgba(255,255,255,.12)); border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); white-space: nowrap;
-}
-.grid-pop[hidden] { display: none; }
 
 /* Stem levels: a thin bar under the name; part-way levels look half lit. */
 .stem { position: relative; }

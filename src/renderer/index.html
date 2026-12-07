@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="styles.css" />
   <link rel="stylesheet" href="aero.css" />
   <link rel="stylesheet" href="pro.css" />
+  <link rel="stylesheet" href="polish.css" />
 </head>
 <body>
   <!-- The knob caps' chrome gradient (see aero.css). -->
@@ -31,6 +32,8 @@
           <button data-curve="smooth" class="on" role="radio" aria-checked="true">Blend</button>
           <button data-curve="cut" role="radio" aria-checked="false">Cut</button>
         </div>
+      </div>
+      <div class="assist">
         <button class="chip snap on" id="snapBtn" aria-pressed="true" title="Snap (quantize): a dragged waveform, record or overview, pressing play, loops and beat jumps land on the beat, lined up with the other playing deck. Beats pull hardest, then ½, ¼, ⅛ and ⅟₁₆.">Snap</button>
         <button class="chip" id="phraseBtn" aria-pressed="false" title="Phrase Sync: pressing play on a synced deck waits for the next phrase of the deck that's playing (a section change, or every 16 bars) and starts right on it. The deck counts down the bars. Press play again to cancel.">Phrase</button>
       </div>
@@ -50,8 +53,7 @@
       <button class="chip rec" id="recBtn" aria-pressed="false" title="Record the mix to a WAV file, with a tracklist (.cue and .txt) beside it">● Rec</button>
       <button class="chip" id="perfChip" aria-pressed="false" title="Performance mode: no network, no background downloads, AI stems wait until no deck is playing, and decks on air can't be loaded over">Live</button>
       <button class="chip" id="aiChip" hidden>AI stems</button>
-      <button class="chip" id="ytdlpChip" title="yt-dlp status">yt-dlp …</button>
-      <button class="chip" id="creditsBtn" title="Credits for Creative Commons tracks you've played">Credits <span id="creditsCount">0</span></button>
+      <button class="chip" id="creditsBtn" hidden title="Credits for Creative Commons tracks you've played">Credits <span id="creditsCount">0</span></button>
       <button class="chip icon" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
       <button class="chip icon" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
     </div>
@@ -210,29 +212,14 @@
     </div>
 
     <div class="panel" data-panel="cc">
-      <div class="cc-bar">
-        <form id="ccSearchForm" class="cc-form">
-          <div class="seg" id="sourceSeg" role="radiogroup" aria-label="Search source">
-            <button type="button" data-source="youtube" class="on" role="radio" aria-checked="true">YouTube</button>
-            <button type="button" data-source="spotify" role="radio" aria-checked="false">Spotify</button>
-          </div>
-          <input id="ccQuery" class="field grow" type="search" placeholder="Search YouTube — try “lofi beat”, “house loop”, “funk breakbeat”" />
-          <button class="btn primary" type="submit">Search</button>
-        </form>
-        <form id="ccLinkForm" class="cc-form">
-          <input id="ccLink" class="field grow" type="url" placeholder="…or paste a video link" />
-          <button class="btn" type="submit">Get</button>
-        </form>
-      </div>
-      <p class="cc-note" title="Search shows the same results as youtube.com. Downloads are not license-checked, so tracks without a CC license show as UNCHECKED.">
-        <b>Dev build:</b> plain YouTube search (no Creative Commons filter) and no license check — non-CC tracks show as UNCHECKED.
-      </p>
-      <form id="spotifyKeys" class="cc-form spotify-keys" hidden>
-        <span class="muted small">Spotify search needs a free app key from <a class="open" data-url="https://developer.spotify.com/dashboard">developer.spotify.com/dashboard</a>. Audio is downloaded from the matching YouTube upload.</span>
-        <input id="spClientId" class="field" placeholder="Client ID" autocomplete="off" spellcheck="false" />
-        <input id="spClientSecret" class="field" type="password" placeholder="Client secret" autocomplete="off" />
-        <button class="btn primary" type="submit">Save</button>
+      <form id="ccSearchForm" class="cc-bar">
+        <input id="ccQuery" class="field grow" type="search" placeholder="Search YouTube, or paste a link to download it" aria-label="Search YouTube or paste a link" />
+        <button class="btn primary" id="ccGo" type="submit">Search</button>
+        <button class="chip" id="ytdlpChip" type="button" title="yt-dlp status">yt-dlp …</button>
       </form>
+      <p class="cc-note" title="Search shows the same results as youtube.com. Downloads are not license-checked, so tracks without a CC license show as UNCHECKED.">
+        Try “lofi beat”, “house loop” or “funk breakbeat”. Results are plain YouTube search with no license check, so tracks show as <b>UNCHECKED</b>.
+      </p>
       <div id="ccStatus" class="cc-status" hidden></div>
       <div id="ccInfo" class="cc-info" hidden></div>
       <div id="ccResults" class="cc-results"></div>
@@ -486,12 +473,20 @@
           <button class="lp" data-beats="16">16</button>
           <button class="mini loop-double" title="Double the loop">2×</button>
           <button class="mini reloop" title="Reloop: back into the last loop (inside one: leave it)">⟲</button>
-        </div>
-        <div class="row keyrow">
+          <span class="spacer"></span>
           <span class="label" title="Beat jump: the same place in the beat, this many beats on (inside a loop, the loop moves)">Jump</span>
           <button class="mini jump-back" title="Jump back">◀</button>
           <button class="mini jump-size" title="Beats to jump (click to change)">8</button>
           <button class="mini jump-fwd" title="Jump forward">▶</button>
+        </div>
+        <div class="row keyrow" title="Tempo grid: fix a misread BPM or bar, and the key">
+          <span class="label" title="Fix the detected tempo / beat grid">BPM</span>
+          <button class="mini half" title="Halve BPM">÷2</button>
+          <button class="mini double" title="Double BPM">×2</button>
+          <button class="mini alt-bpm" title="Alt: try the analyser's next tempo reading for this track (when ÷2 or ×2 isn't it: the usual misreads are ⅔, ¾, 4⁄3 or 5⁄4 of the real tempo)">Alt</button>
+          <button class="mini tap" title="Tap along to set BPM">Tap</button>
+          <button class="mini beat-here" title="Make the playhead beat 1 of the bar (fixes the grid and the bar start)">Beat 1</button>
+          <button class="mini meter" title="Time signature — click to switch between 4/4 and 3/4">4/4</button>
           <span class="spacer"></span>
           <span class="label">Key</span>
           <button class="mini key-read" title="Track key → key you hear. Click to reset the key shift.">—</button>
@@ -499,17 +494,6 @@
           <button class="mini key-up" title="Key up a semitone (tempo unchanged)">+</button>
           <button class="mini key-lock" title="Key lock: the tempo slider changes speed only, not pitch">Lock</button>
           <button class="mini key-match" title="Key match: the smallest shift that puts this deck in a key that mixes with the other deck, tuned to it (key lock comes on). Shift-click: the very same key.">Match</button>
-          <span class="grid-wrap">
-            <button class="mini grid-btn" aria-expanded="false" title="Beat grid: fix the tempo or the bar">Grid ▾</button>
-            <span class="grid-pop" hidden>
-              <span class="label" title="Fix the detected tempo / beat grid">BPM</span>
-              <button class="mini half" title="Halve BPM">÷2</button>
-              <button class="mini double" title="Double BPM">×2</button>
-              <button class="mini alt-bpm" title="Alt: try the analyser's next tempo reading for this track (when ÷2 or ×2 isn't it: the usual misreads are ⅔, ¾, 4⁄3 or 5⁄4 of the real tempo)">Alt</button>
-              <button class="mini tap" title="Tap along to set BPM">Tap</button>
-              <button class="mini beat-here" title="Make the playhead beat 1 of the bar (fixes the grid and the bar start)">Beat 1</button>
-              <button class="mini meter" title="Time signature — click to switch between 4/4 and 3/4">4/4</button>
-            </span>
           </span>
         </div>
         <div class="row stemrow" title="Stems — real-time split of this deck into vocals, drums and instruments">

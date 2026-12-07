@@ -1,4 +1,4 @@
-// Settings, themes, window layout, dialogs and tabs.
+﻿// Settings, themes, window layout, dialogs and tabs.
 import { api, $, $$, mixer, group, DECKS, ACCENT, INK, state, escapeHtml, toast, cleanErr, store, pick, clamp, fourDecks } from './core.js';
 import { mvScreen } from './video.js';
 import { renderLibrary, attribution } from './library.js';
@@ -32,7 +32,7 @@ export function setupTabs() {
   const max = $('#browseMax');
   const setMax = (on) => {
     document.body.classList.toggle('browse-max', on);
-    max.textContent = on ? 'Collapse ⤡' : 'Expand ⤢';
+    max.textContent = on ? 'Collapse â¤¡' : 'Expand â¤¢';
   };
   max.addEventListener('click', () => setMax(!document.body.classList.contains('browse-max')));
   window.addEventListener('keydown', (e) => {
@@ -62,6 +62,9 @@ const THEMES = {
 function setTheme(name) {
   const t = THEMES[name] ? name : THEMES[OLD_THEMES[name]] ? OLD_THEMES[name] : 'aero';
   const { ink, shade, bands, light } = THEMES[t];
+  // Every button would otherwise fade its colours on its own: switch in one go (polish.css).
+  document.body.classList.add('theme-switching');
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('theme-switching')));
   document.body.dataset.theme = t;
   for (const n of DECKS) ACCENT[n] = THEMES[t][n];
   Object.assign(INK, { ink, shade, bands, light: !!light });

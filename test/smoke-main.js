@@ -99,7 +99,7 @@ app.on('browser-window-created', (_e, win) => {
         await sleep(2500);
         report.afterAdd = await js(`({ btn: document.querySelector('.cc-item [data-get]').textContent, msg: document.querySelector('.cc-item .msg').textContent })`);
         const paste = async (u) => {
-          await js(`document.querySelector('#ccLink').value = ${JSON.stringify(u)}; document.querySelector('#ccLinkForm').requestSubmit()`);
+          await js(`document.querySelector('#ccQuery').value = ${JSON.stringify(u)}; document.querySelector('#ccSearchForm').requestSubmit()`);
           await sleep(2500);
           return js(`document.querySelector('#ccStatus').textContent`);
         };

@@ -1,5 +1,5 @@
-// Search (YouTube / Spotify) and downloads through yt-dlp.
-import { api, $, $$, state, escapeHtml, toast, cleanErr, jobId, store, pick, openLinks } from './core.js';
+// Search (YouTube) and downloads through yt-dlp. One box: words search, a pasted link downloads.
+import { api, $, state, escapeHtml, toast, cleanErr, jobId, openLinks } from './core.js';
 import { renderLibrary } from './library.js';
 
 function setCcStatus(text, error = false) {
@@ -12,6 +12,10 @@ function setCcStatus(text, error = false) {
 // Over this, a result is probably a mix rather than a single track.
 const LONG_RESULT_SECONDS = 20 * 60;
 
+// Anything that parses as a web address (with or without the https://) is a link to download.
+const LINK = /^(https?:\/\/|www\.)\S+$|^[\w-]+(\.[\w-]+)+\/\S*$/i;
+const asLink = (text) => (LINK.test(text) ? (/^https?:\/\//i.test(text) ? text : `https://${text}`) : null);
+
 function fmtDuration(sec) {
   if (!sec) return '';
   const h = Math.floor(sec / 3600);
@@ -20,8 +24,8 @@ function fmtDuration(sec) {
   return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
 }
 
-// What exactly was searched, and what came back — so a missing video can be
-// traced to the query, the result limit, or the app dropping it.
+// One quiet line about what came back, with the details folded away, so a missing video
+// can still be traced to the query, the result limit, or the app dropping it.
 function renderCcInfo(s) {
   const el = $('#ccInfo');
   if (!s) {
@@ -31,19 +35,15 @@ function renderCcInfo(s) {
   const long = s.results.filter((r) => r.duration > LONG_RESULT_SECONDS).length;
   const live = s.results.filter((r) => !r.duration).length;
   el.innerHTML = `
-    <div class="row">
-      <span>“<b>${escapeHtml(s.query)}</b>” on ${state.source === 'spotify' ? 'Spotify' : 'YouTube'}</span>
-      <span>showing <b>${s.results.length}</b> of <b>${s.received}</b> returned (limit ${s.limit})</span>
-      ${long ? `<span class="warn">${long} over 20 min</span>` : ''}
-      ${live ? `<span class="warn">${live} live / no length</span>` : ''}
-      ${s.dropped.length ? `<span class="warn">${s.dropped.length} hidden</span>` : ''}
-      <span>${(s.ms / 1000).toFixed(1)}s</span>
-      <a class="open" data-url="${escapeHtml(s.url)}">Open on ${state.source === 'spotify' ? 'Spotify' : 'YouTube'} to compare</a>
-    </div>
     <details>
-      <summary>Details</summary>
-      <div class="row">Filter: <b>${escapeHtml(s.filter)}</b></div>
-      <div class="row"><code>${escapeHtml(s.url)}</code></div>
+      <summary>
+        <span><b>${s.results.length}</b> results for “${escapeHtml(s.query)}”</span>
+        ${long ? `<span class="warn">${long} over 20 min</span>` : ''}
+        ${live ? `<span class="warn">${live} live / no length</span>` : ''}
+        ${s.dropped.length ? `<span class="warn">${s.dropped.length} hidden</span>` : ''}
+        <span class="when">${(s.ms / 1000).toFixed(1)}s</span>
+      </summary>
+      <div class="row">${s.received} returned (limit ${s.limit}) · filter: ${escapeHtml(s.filter)} · <a class="open" data-url="${escapeHtml(s.url)}">open on YouTube to compare</a></div>
       ${s.dropped.map((d) => `<div class="row warn">Hidden: ${escapeHtml(d.title || d.id)} — ${escapeHtml(d.reason)}</div>`).join('')}
     </details>`;
   el.hidden = false;
@@ -51,17 +51,15 @@ function renderCcInfo(s) {
 
 function renderCcResults() {
   $('#ccResults').innerHTML = state.results
-    .map((r, i) => `
-      <div class="cc-item" data-vid="${escapeHtml(r.id)}" data-i="${i}">
+    .map((r) => `
+      <div class="cc-item" data-vid="${escapeHtml(r.id)}">
         <div class="thumb-wrap">
-          ${r.thumbnail ? `<img src="${escapeHtml(r.thumbnail)}" alt="" loading="lazy" referrerpolicy="no-referrer" />` : '<div class="thumb"></div>'}
-          ${r.rank ? `<span class="rank">#${r.rank}</span>` : ''}
+          ${r.thumbnail ? `<img src="${escapeHtml(r.thumbnail)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : '<div class="thumb"></div>'}
           ${r.duration ? `<span class="dur ${r.duration > LONG_RESULT_SECONDS ? 'long' : ''}">${fmtDuration(r.duration)}</span>` : ''}
         </div>
         <div class="meta">
           <div class="ttl" title="${escapeHtml(r.title)}">${escapeHtml(r.title)}</div>
-          <div class="sub">${escapeHtml(r.channel)} · <a class="open" data-url="${escapeHtml(r.url)}">open</a></div>
-          <div class="vid">${escapeHtml(r.album || r.id)}</div>
+          <div class="sub">${escapeHtml(r.channel)}${r.channel ? ' · ' : ''}<a class="open" data-url="${escapeHtml(r.url)}">open</a></div>
           <div class="msg"></div>
         </div>
         <button class="btn ${r.inLibrary ? '' : 'primary'}" data-get="${escapeHtml(r.url)}" ${r.inLibrary ? 'disabled' : ''}>${r.inLibrary ? 'In library' : 'Add'}</button>
@@ -70,17 +68,16 @@ function renderCcResults() {
     .join('');
 }
 
-// `target` is a link (YouTube etc.) or a Spotify search result, which gets matched to a YouTube upload.
-async function startDownload(target, itemEl) {
+async function startDownload(url, itemEl) {
   const id = jobId();
   const btn = itemEl ? $('[data-get]', itemEl) : null;
   if (btn) {
     btn.disabled = true;
     btn.textContent = 'Fetching…';
   }
-  state.jobs.set(id, { el: itemEl, url: target.url || target });
+  state.jobs.set(id, { el: itemEl, url });
   try {
-    await (typeof target === 'string' ? api.cc.download(target, id) : api.spotify.download(target, id));
+    await api.cc.download(url, id);
   } catch {
     // progress handler already reported the error
   } finally {
@@ -131,52 +128,32 @@ function onDownloadProgress(p) {
   }
 }
 
-const SPOTIFY_TRACK_LINK = /^(https?:\/\/open\.spotify\.com\/(intl-[a-z-]+\/)?track\/|spotify:track:)/;
-
-async function setSource(source) {
-  state.source = source;
-  pick($$('#sourceSeg button'), (b) => b.dataset.source === source);
-  const sp = source === 'spotify';
-  $('#ccQuery').placeholder = sp ? 'Search Spotify — song, artist or album' : 'Search YouTube — try “lofi beat”, “house loop”, “funk breakbeat”';
-  $('#spotifyKeys').hidden = !sp || (await api.spotify.hasKeys());
-  state.results = [];
-  renderCcResults();
-  renderCcInfo(null);
-  setCcStatus('');
-  store.set('searchSource', source);
-}
-
 export function setupCc() {
   api.cc.onProgress(onDownloadProgress);
+  for (const el of [$('#ccResults'), $('#ccInfo'), $('.cc-note')]) openLinks(el);
 
-  $('#sourceSeg').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-source]');
-    if (b && b.dataset.source !== state.source) setSource(b.dataset.source);
-  });
-  setSource(store.get('searchSource') === 'spotify' ? 'spotify' : 'youtube');
-  for (const el of [$('#spotifyKeys'), $('#ccResults'), $('#ccInfo')]) openLinks(el);
+  const query = $('#ccQuery');
+  const go = $('#ccGo');
+  // The button says what Enter will do: search for words, get a link.
+  query.addEventListener('input', () => (go.textContent = asLink(query.value.trim()) ? 'Get' : 'Search'));
 
-  $('#spotifyKeys').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      await api.spotify.setKeys($('#spClientId').value, $('#spClientSecret').value);
-      $('#spClientSecret').value = '';
-      $('#spotifyKeys').hidden = true;
-      toast('Spotify key saved.');
-    } catch (err) {
-      toast(cleanErr(err), 'error');
-    }
-  });
   $('#ccSearchForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const q = $('#ccQuery').value.trim();
+    const q = query.value.trim();
     if (!q) return;
-    const sp = state.source === 'spotify';
-    setCcStatus(`Searching ${sp ? 'Spotify' : 'YouTube'} for “${q}”…`);
+    const link = asLink(q);
+    if (link) {
+      query.value = '';
+      go.textContent = 'Search';
+      setCcStatus('Fetching video info…');
+      startDownload(link, null);
+      return;
+    }
+    setCcStatus(`Searching YouTube for “${q}”…`);
     $('#ccResults').innerHTML = '';
     renderCcInfo(null);
     try {
-      const search = await (sp ? api.spotify.search(q) : api.cc.search(q));
+      const search = await api.cc.search(q);
       state.results = search.results;
       setCcStatus(state.results.length ? '' : 'No results. Try broader words.');
       renderCcInfo(search);
@@ -187,33 +164,13 @@ export function setupCc() {
     refreshYtdlpChip();
   });
 
-  $('#ccLinkForm').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const url = $('#ccLink').value.trim();
-    if (!url) return;
-    $('#ccLink').value = '';
-    if (SPOTIFY_TRACK_LINK.test(url)) {
-      // Show the Spotify track as a result card; its Add button does the YouTube match.
-      setSource('spotify').then(() => {
-        $('#ccQuery').value = url;
-        $('#ccSearchForm').requestSubmit();
-      });
-      return;
-    }
-    setCcStatus('Fetching video info…');
-    startDownload(url, null);
-  });
-
   $('#ccResults').addEventListener('click', (e) => {
     const get = e.target.closest('[data-get]');
-    if (get && !get.disabled) {
-      const item = get.closest('.cc-item');
-      startDownload(state.source === 'spotify' ? state.results[item.dataset.i] : get.dataset.get, item);
-    }
+    if (get && !get.disabled) startDownload(get.dataset.get, get.closest('.cc-item'));
   });
 }
 
-/** The yt-dlp chip in the top bar: its version, or that it still has to be set up. */
+/** The yt-dlp chip beside the search box: its version, or that it still has to be set up. */
 async function refreshYtdlpChip() {
   const chip = $('#ytdlpChip');
   chip.textContent = 'yt-dlp …';

@@ -19,6 +19,9 @@ app.setPath('userData', tmp);
 if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'headless'); // no window on the desktop
 app.commandLine.appendSwitch('disable-audio-output');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// An off-screen window is throttled: its CSS transitions never finish and the shots show
+// half-switched colours. Keep it running as if it were on screen.
+for (const flag of ['disable-renderer-backgrounding', 'disable-background-timer-throttling', 'disable-backgrounding-occluded-windows']) app.commandLine.appendSwitch(flag);
 
 // A minute of something that looks like music: kick, off-beat hats, a bass line and a pad,
 // so the three waveform colours all show.
@@ -69,6 +72,7 @@ ipcMain.handle = (channel, fn) => handle(channel, async (...args) => (channel ==
 const watchdog = setTimeout(() => { console.error('theme shots timed out'); app.exit(1); }, 120000);
 
 app.on('browser-window-created', (_event, win) => {
+  win.webContents.setBackgroundThrottling(false);
   win.webContents.once('did-finish-load', async () => {
     const js = (code) => win.webContents.executeJavaScript(code);
     const click = (selector) => js(`document.querySelector(${JSON.stringify(selector)}).click()`);

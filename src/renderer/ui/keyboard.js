@@ -13,7 +13,7 @@ const NUDGE = 0.04; // ±4% while the key is held
 
 export function setupKeyboard() {
   const held = new Map(); // nudge key -> deck being bent
-  // Any text box (inputs without a type attribute too, like the Spotify key fields).
+  // Any text box (inputs without a type attribute too).
   const typing = (e) => e.target.closest('input:not([type="range"]):not([type="checkbox"]), textarea, select');
   let spacePaused = []; // decks the space bar stopped, so the next press brings back just those
 

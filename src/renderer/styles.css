@@ -463,16 +463,10 @@ table.lib { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .empty[hidden] { display: none; }
 .empty-title { color: var(--text); font-weight: 600; font-size: 15px; margin-bottom: 0; }
 
-.cc-bar { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; }
-.cc-form { display: flex; gap: 6px; }
+.cc-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .grow { flex: 1; min-width: 0; }
-.cc-form .seg { flex: none; align-items: center; }
-.spotify-keys { align-items: center; margin-top: 8px; }
-.spotify-keys[hidden] { display: none; }
-.spotify-keys .muted { flex: 1; min-width: 0; }
-.spotify-keys .field { min-width: 180px; }
-.spotify-keys a.open, .cc-note a.open { color: var(--text); cursor: pointer; text-decoration: underline; }
-.cc-note { color: var(--dim); font-size: 11px; margin: 5px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cc-note a.open { color: var(--text); cursor: pointer; text-decoration: underline; }
+.cc-note { color: var(--muted); font-size: 12px; margin: 2px 4px 8px; }
 .cc-status { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
 .cc-status.error { color: var(--bad); }
 .cc-results {
@@ -516,7 +510,9 @@ table.lib { width: 100%; border-collapse: collapse; table-layout: fixed; }
   display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px;
 }
 .cc-info[hidden] { display: none; }
-.cc-info summary { cursor: pointer; color: var(--muted); }
+.cc-info details { flex: 1; }
+.cc-info summary { cursor: pointer; color: var(--muted); display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: baseline; }
+.cc-info summary .when { margin-left: auto; }
 .cc-info details[open] { display: grid; gap: 4px; }
 .cc-info .row { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; }
 .cc-info b { color: var(--text); font-weight: 600; }

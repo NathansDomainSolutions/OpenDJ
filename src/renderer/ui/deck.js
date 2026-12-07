@@ -6,7 +6,7 @@ import { prepareVideo } from './video.js';
 import { renderHotcues, hotcue, hotcueRelease, hotcueMenu, scaleBpm, beatHere, cycleMeter, setupTap } from './grid.js';
 import { buildFxSlots } from './fx-ui.js';
 import { popMenu } from './menu.js';
-import { renderLibrary, renderLibrarySoon } from './library.js';
+import { renderLibraryQueued, renderLibrarySoon } from './library.js';
 import { setupDeckDrop } from './load.js';
 import { snapDeck, togglePlay, followTempo, doSync, matchTempo, relink, matchKey, nextReading } from './sync-ui.js';
 
@@ -181,19 +181,7 @@ export function buildDeck(name) {
   $('.brake', root).addEventListener('click', () => deck.brake(2));
   $('.spin', root).addEventListener('click', () => deck.spinBack(2));
 
-  // The beat-grid tools live in a small pop-over.
-  const gridBtn = $('.grid-btn', root);
-  const gridPop = $('.grid-pop', root);
-  const showGrid = (on) => {
-    gridPop.hidden = !on;
-    gridBtn.setAttribute('aria-expanded', String(on));
-    gridBtn.classList.toggle('on', on);
-  };
-  gridBtn.addEventListener('click', () => showGrid(gridPop.hidden));
-  window.addEventListener('pointerdown', (e) => {
-    if (!gridPop.hidden && !e.target.closest('.grid-wrap') ) showGrid(false);
-  }, true);
-
+  // The beat-grid tools (÷2, ×2, Alt, Tap, Beat 1, metre) sit right on the deck: a misread tempo is a click away.
   $('.half', root).addEventListener('click', () => scaleBpm(name, 0.5));
   $('.double', root).addEventListener('click', () => scaleBpm(name, 2));
   $('.beat-here', root).addEventListener('click', () => beatHere(name));
@@ -329,15 +317,17 @@ export function renderDeckState(name) {
   d.root.classList.toggle('has-track', !!t);
   if (t) {
     d.title.textContent = t.title || 'Untitled';
+    d.title.title = t.file || '';
     d.artist.textContent = t.artist || (t.source?.uploader ?? '');
+    // Only downloaded tracks get a badge (their license); a local file needs no label.
     const web = t.source?.kind === 'web';
-    d.lic.hidden = false;
-    d.lic.className = web ? 'lic' : 'lic local';
-    d.lic.textContent = web ? shortLicense(t.source.license) : 'LOCAL';
-    d.lic.title = web ? t.source.license || '' : t.file;
+    d.lic.hidden = !web;
+    d.lic.className = 'lic';
+    d.lic.textContent = web ? shortLicense(t.source.license) : '';
+    d.lic.title = web ? t.source.license || '' : '';
   }
   renderHotcues(name);
-  renderLibrary();
+  renderLibraryQueued();
 }
 
 export function renderTempo(name) {
@@ -444,6 +434,7 @@ export function markPlayed(name) {
   if (t?.source?.kind === 'web' && mixer.decks[name].playing) {
     state.played.set(t.id, t);
     $('#creditsCount').textContent = state.played.size;
+    $('#creditsBtn').hidden = false; // only shown once there's something to credit
   }
 }
 

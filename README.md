@@ -12,6 +12,14 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.5.3-beta: a calmer look, one search box, grid tools on the deck
+
+- **Spotify search is gone.** It needed a developer key, and its YouTube matches were often wrong. The Search tab is now one box: type words to search YouTube, or paste a link and the button turns into **Get**. The yt-dlp status chip moved from the top bar to the search box, where it matters.
+- **Beat-grid tools on every deck.** ÷2, ×2, **Alt**, Tap, Beat 1 and 4/4 sit on the deck's key row: no more opening **Grid ▾** to fix a misread tempo. Beat jump moved to the end of the loop row to make room, so the deck is no taller.
+- **Easier on the eyes.** Softer gloss with no hard highlight line, gentler glows, no embossed text shadows, and darker (or, on the dark themes, lighter) secondary text so labels are readable. The top bar reads as four groups: volume, crossfade, Snap / Phrase, colour and phones.
+- **Less clutter.** Cherries everywhere is now the Cherry Pop theme's thing; the other themes keep only the logo's pair. Local tracks no longer show a "LOCAL" badge (the file path is on the title's tooltip). Credits appears in the top bar only once there's something to credit. The crossfader is wider, with a chrome cap.
+- **Faster with big libraries.** Loading or playing a deck redrew the whole library table several times in a row (about 8 ms each with 8,000 tracks); now it's once per frame at most, and not at all while the library tab is hidden. Switching themes changes colours at once instead of fading every button.
+
 ## What's new in 0.5.2-beta: AI stems at full speed again
 
 - **Stems no longer wait for the decks to stop.** In 0.5.0 a separation waited if a deck was playing when it started, and 0.5.1 also paused it mid-job. In a normal set (loading the next track while one plays) that held stems back for minutes: one track took 8 minutes instead of about 2. Now the separation runs straight through in its own **low-priority process**, so the processor serves the decks and the window first and the separator gets everything left over. On a Snapdragon X Plus a 200-second track separates in about 2½ minutes while two decks play, and the page holds 60 fps. Live mode still waits for a quiet moment, as it says.
@@ -229,7 +237,7 @@ Your library and downloads live in `%APPDATA%\OscarDJ` on Windows, `~/Library/Ap
 - **Mixer** with trim, 3-band EQ (kills at the bottom), one-knob filter (left = low-pass, right = high-pass), channel faders with meters, a crossfader with Blend or Cut curves, and a limiter on the master.
 - **Scrolling waveforms** that stay beat-aligned across both decks, plus an overview you can click to seek.
 - **Library** for your own files (drag them into the window or use Add files), sortable by any column, with marks for the tracks that fit the deck on air in tempo and key.
-- **YouTube and Spotify search**, with YouTube audio downloaded through yt-dlp. This development build does not filter by license. You can also paste a link.
+- **YouTube search**, with audio downloaded through yt-dlp. One box: type words to search, or paste a link to download it. This development build does not filter by license.
 - ~~**License gate**~~: removed in this build (see `docs/license-gate-features/`).
 - **Credits**: collects attribution lines for every CC track you play, ready to paste into a mix description (CC BY requires credit).
 

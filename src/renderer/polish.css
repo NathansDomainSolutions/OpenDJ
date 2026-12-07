@@ -1,0 +1,111 @@
+/* Polish: calmer and easier to read, loaded last so it settles the layers above.
+   - Softer gloss: no hard-edged highlight, gentler glows, no embossed text shadows (they blur small type).
+   - Stronger secondary text: --muted and --dim are darker on light themes and lighter on dark ones.
+   - The top bar reads as groups; the crossfader gets room; local tracks lose their "LOCAL" badge.
+   - Cherries everywhere is the Cherry Pop theme's thing: the other themes keep only the one by the logo. */
+
+/* ------------------------------------------------------------------ surfaces */
+body {
+  --gloss: linear-gradient(180deg, rgba(255, 255, 255, calc(var(--g1) * 0.6)) 0%, rgba(255, 255, 255, calc(var(--g2) * 0.3)) 55%, rgba(255, 255, 255, 0) 100%);
+  --gloss-on: linear-gradient(180deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.08) 60%, rgba(255, 255, 255, 0) 100%);
+  --glare: linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0) 40%);
+  --emboss: none;
+  --on-accent-shadow: none;
+  --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 6px 20px var(--drop);
+  /* Aero */
+  --muted: #3c5d78; --dim: #5d7b93;
+}
+body[data-theme='meadow'] { --muted: #3c5a35; --dim: #5c7a55; }
+body[data-theme='chrome'] { --muted: #465366; --dim: #667386; }
+body[data-theme='aurora'] { --muted: #a9c6dc; --dim: #85a5bd; --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.45); }
+body[data-theme='cherry'] { --muted: #e5b6c2; --dim: #bf8c9a; --glass-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 8px 24px rgba(0, 0, 0, 0.45); }
+
+/* Hover: a quiet ring instead of a glow. Lit: the colour carries it, with a small halo. */
+.pad:hover, .mini:hover, .loops .lp:hover, .hc:hover, .chip:hover, .btn:hover, .tab:hover, .stem:hover, .load-btn:hover, .zoom button:hover, .sfx-pad:hover, .font-card:hover, .theme-card:hover {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, calc(var(--g1) * 0.6)), 0 0 0 1px color-mix(in srgb, var(--ui) 40%, transparent);
+}
+.pad.cue.on, .pad.sync.on, .pad.sync.on:hover, .mini.on, .mini.on:hover, .mini.tapping, .loops .lp.on, .loops .lp.on:hover,
+.tab.on, .tab.on:hover, .seg button.on, .btn.primary, .btn.primary:hover, .chip.snap.on, #phraseBtn.on, #libMatch.on, .font-card[aria-checked='true'] {
+  background: var(--gloss-on), var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, #000);
+  color: var(--on-accent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 6px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.pad.play.on, .pad.play.on:hover { box-shadow: inset 0 -3px 6px rgba(255, 255, 255, 0.3), 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent), 0 0 10px color-mix(in srgb, var(--accent) 50%, transparent); }
+.deck.playing .platter { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(255, 255, 255, 0.5), 0 0 12px color-mix(in srgb, var(--accent) 40%, transparent); }
+.knob .k-value { filter: none; }
+.bpm-eff { text-shadow: none; }
+.elapsed { text-shadow: none; }
+.field:focus { box-shadow: inset 0 1px 3px var(--drop), 0 0 0 2px color-mix(in srgb, var(--ui) 55%, transparent); }
+
+/* ------------------------------------------------------------------ type */
+.label, .knob .k-label { color: var(--muted); }
+.knob .k-label { font-size: 10px; }
+.lib th { color: var(--muted); }
+.hc { color: var(--muted); }
+.tempo-plus, .tempo-minus { color: var(--muted); }
+body:not(.phones-on) .phones { opacity: 0.75; }
+.seg button { color: var(--muted); }
+.seg button.on { color: var(--on-accent); }
+
+/* ------------------------------------------------------------------ top bar: four groups with hairlines between */
+.top-center { gap: 0; }
+.top-center > div { padding: 0 14px; display: flex; align-items: center; gap: 8px; }
+.top-center > div + div { border-left: 1px solid var(--line-2); }
+.assist { gap: 6px; }
+.top-right { align-items: center; }
+#creditsBtn[hidden] { display: none; }
+
+/* ------------------------------------------------------------------ the middle: a crossfader you can actually grab */
+.console, body.decks-4 .console { --mw: 156px; }
+body.decks-4 .console { --mw: 240px; }
+.console:has(#mvCenter:not([hidden])) { --mw: 396px; }
+body.decks-4 .console:has(#mvCenter:not([hidden])) { --mw: 360px; }
+.xfader .xf, body.decks-4 .xfader .xf { width: 112px; }
+.xfader { font-size: 12px; }
+
+/* ------------------------------------------------------------------ search: one box, results, a quiet note */
+.cc-bar #ytdlpChip { flex: none; }
+.cc-bar .field { height: 34px; }
+.cc-bar .btn { height: 34px; padding: 0 18px; }
+.cc-status { padding: 2px 4px; }
+.cc-info { padding: 6px 12px; }
+.cc-item { grid-template-columns: 96px 1fr auto; padding: 6px 10px 6px 6px; }
+.cc-item img, .cc-item .thumb { width: 96px; border-radius: 8px; }
+.cc-item .ttl { font-size: 13px; }
+.cc-item .sub { font-size: 12px; }
+.cc-results { gap: 6px 10px; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+
+/* ------------------------------------------------------------------ cherries: Cherry Pop only (the logo keeps its pair) */
+body:not([data-theme='cherry']) .platter::before,
+body:not([data-theme='cherry']) .readouts::after,
+body:not([data-theme='cherry']) .mixer::before,
+body:not([data-theme='cherry']) .deck-title::after,
+body:not([data-theme='cherry']) .table-wrap::after,
+body:not([data-theme='cherry']) .cc-bar::after,
+body:not([data-theme='cherry']) .dlg h2::after,
+body:not([data-theme='cherry']) .toast::before,
+body:not([data-theme='cherry']) #settingsBtn::after,
+body:not([data-theme='cherry']) .stemrow .label.ai::after,
+body:not([data-theme='cherry']) .fxrow .label::after,
+body:not([data-theme='cherry']) #browseMax::after,
+body:not([data-theme='cherry']) .set-section h3::after,
+body:not([data-theme='cherry']) .browser-grip::after,
+body:not([data-theme='cherry']) .sfx-pad::before,
+body:not([data-theme='cherry']) .tab.on::after,
+body:not([data-theme='cherry']) .seg-label::after,
+.swatch:not(.cherry)::after { display: none; }
+body:not([data-theme='cherry']) .toast { padding-left: 16px; }
+body:not([data-theme='cherry']) .sfx-pad { padding-left: 14px; }
+body:not([data-theme='cherry']) .empty-title::before { width: 40px; height: 40px; opacity: 0.85; }
+body:not([data-theme='cherry']) #aiChip.ok::before { width: 8px; height: 8px; margin-right: 7px; vertical-align: 1px; border-radius: 50%; background: var(--cc); }
+/* The crossfader cap and the XY puck: brushed chrome with a centre line, like a real fader. */
+body:not([data-theme='cherry']) .xfader .xf::-webkit-slider-thumb {
+  width: 18px; height: 28px; margin-top: -12px; border-radius: 5px; border: 1px solid #6f7d8a;
+  background: linear-gradient(90deg, transparent 0 44%, rgba(0, 0, 0, 0.55) 44% 56%, transparent 56%), var(--chrome);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.4), inset 0 1px 0 #fff;
+}
+body:not([data-theme='cherry']) .xy-puck { background: radial-gradient(circle at 35% 28%, #fff 0 18%, #e3ebf1 45%, #9aabb9 100%); }
+
+/* ------------------------------------------------------------------ theme switch: change at once, no hundreds of fades */
+body.theme-switching *, body.theme-switching *::before, body.theme-switching *::after { transition: none !important; }
