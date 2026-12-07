@@ -126,7 +126,7 @@ app.on('browser-window-created', (_e, win) => {
     const tempo = (n, pct) => act(`const el = $('#deck${n} .tempo-slider'), r = $('#deck${n} .tempo-range'); if (!el || !r) return false;
       el.value = Math.round((${pct} / Number(r.value)) * 1000); el.dispatchEvent(new Event('input', { bubbles: true }));`);
     const space = async () => {
-      await js('document.activeElement?.blur()');
+      await js("document.activeElement?.blur(); window.cdjDebug.keys.set('pauseAll', 'Space')"); // nothing is bound out of the box
       const t = await js('window.cdjDebug.mixer.ctx.currentTime');
       win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' });
       win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' });

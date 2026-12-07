@@ -55,7 +55,7 @@
       <button class="chip" id="aiChip" hidden>AI stems</button>
       <button class="chip" id="creditsBtn" hidden title="Credits for Creative Commons tracks you've played">Credits <span id="creditsCount">0</span></button>
       <button class="chip icon" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
-      <button class="chip icon" id="helpBtn" title="Keyboard shortcuts (?)">?</button>
+      <button class="chip icon" id="helpBtn" title="Keyboard: bind your own keys" aria-label="Keyboard">⌨</button>
     </div>
   </header>
 
@@ -169,12 +169,12 @@
       <button class="tab" data-tab="cc" role="tab" aria-selected="false">Search</button>
       <button class="tab" data-tab="sfx" role="tab" aria-selected="false">FX</button>
       <div class="tab-tools" data-for="library">
-        <input id="libFilter" class="field" type="search" placeholder="Search  ( / )   bpm:120-128  key:~8A  genre:house  ★4" title="Words must all appear. Also: bpm:120-128, bpm:>=124, key:8A or key:Am (key:~8A = mixes with 8A), genre:…, artist:…, rating:4 or ★4, played:0, year:2020-2023" />
+        <input id="libFilter" class="field" type="search" placeholder="Search   bpm:120-128  key:~8A  genre:house  ★4" title="Words must all appear. Also: bpm:120-128, bpm:>=124, key:8A or key:Am (key:~8A = mixes with 8A), genre:…, artist:…, rating:4 or ★4, played:0, year:2020-2023" />
         <button class="btn ghost" id="libMatch" aria-pressed="false">Match</button>
         <button class="btn" id="addMenu" aria-haspopup="menu">Add ▾</button>
         <button class="btn ghost" id="moreMenu" aria-haspopup="menu">More ▾</button>
       </div>
-      <button class="btn ghost" id="browseMax" title="Give the library / search the full window [B] (Esc to go back)">Expand ⤢</button>
+      <button class="btn ghost" id="browseMax" title="Give the library / search the full window (Esc to go back)">Expand ⤢</button>
     </nav>
 
     <div class="panel on" data-panel="library">
@@ -242,34 +242,20 @@
   <div id="dropOverlay" class="drop-overlay" hidden><div>Drop audio files to add them</div></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
 
-  <dialog id="helpDialog" class="dlg">
+  <dialog id="helpDialog" class="dlg kb-dlg">
     <h2>Keyboard</h2>
-    <div class="keys">
-      <div>
-        <h3 class="a">Deck A</h3>
-        <p><kbd>X</kbd> play / pause</p><p><kbd>Z</kbd> cue</p><p><kbd>C</kbd> sync / unlock</p><p><kbd>Shift</kbd>+<kbd>C</kbd> match tempo only</p>
-        <p><kbd>1</kbd>–<kbd>4</kbd> hot cues</p><p><kbd>Q</kbd> / <kbd>W</kbd> nudge (hold)</p>
-        <p><kbd>A</kbd> / <kbd>S</kbd> beat jump</p><p><kbd>D</kbd> 4-beat loop / exit</p><p><kbd>E</kbd> headphone cue</p>
+    <p class="muted small">Click a box, then press the key you want, with Ctrl, Alt or Shift if you like. Backspace clears it, Esc cancels. Nothing is bound until you bind it, and a key can only do one thing: binding it again moves it.</p>
+    <div class="kb-bar">
+      <div class="seg" id="kbTabs" role="tablist" aria-label="Which keys">
+        <button type="button" data-group="global" class="on">Global</button><button type="button" data-group="A">Deck A</button><button type="button" data-group="B">Deck B</button><button type="button" data-group="C">Deck C</button><button type="button" data-group="D">Deck D</button>
       </div>
-      <div>
-        <h3 class="b">Deck B</h3>
-        <p><kbd>,</kbd> play / pause</p><p><kbd>M</kbd> cue</p><p><kbd>.</kbd> sync / unlock</p><p><kbd>Shift</kbd>+<kbd>.</kbd> match tempo only</p>
-        <p><kbd>7</kbd>–<kbd>0</kbd> hot cues</p><p><kbd>O</kbd> / <kbd>P</kbd> nudge (hold)</p>
-        <p><kbd>K</kbd> / <kbd>L</kbd> beat jump</p><p><kbd>;</kbd> 4-beat loop / exit</p><p><kbd>I</kbd> headphone cue</p>
-      </div>
-      <div>
-        <h3>Mixer</h3>
-        <p><kbd>←</kbd> <kbd>→</kbd> crossfader</p><p><kbd>Shift</kbd>+<kbd>←</kbd> <kbd>→</kbd> slam to side</p>
-        <p><kbd>Space</kbd> pause all / resume</p><p><kbd>/</kbd> filter library</p><p><kbd>B</kbd> expand library</p><p><kbd>?</kbd> this help</p>
-      </div>
+      <span class="muted small" id="kbCount"></span>
+      <button type="button" class="btn ghost" id="kbClearAll">Clear all</button>
     </div>
-    <p class="muted small">Cue: hold it on the cue point to play until you let go. Hot cues: click an empty pad to set it (inside a loop it saves the loop),
-      click again to jump, right-click to name, colour or delete; <kbd>Shift</kbd>+number clears. With <b>Slip</b> on, loops, rolls, reverse and held hot cues return to where the track would be.
-      Knobs: drag up/down, scroll, double-click to reset. Tempo slider: double-click to reset.</p>
-    <p class="muted small">Matching: the dot by a deck's key is green when it's in key with the other deck (a ring: one step round the
-      wheel) and red when it clashes. In the library, a green BPM is within 6% of the deck on air and a green key mixes with it;
-      <b>Match</b> puts the best fits first. Click a column heading to sort.</p>
-    <form method="dialog"><button class="btn">Close</button></form>
+    <div class="kb-list" id="kbList"></div>
+    <p class="muted small">Cue: hold it on the cue point to play until you let go. Hot cues: click an empty pad to set it (inside a loop it saves the loop), click again to jump, right-click to name, colour or delete.
+      Knobs: drag up/down, scroll, double-click to reset. Tempo slider: double-click to reset. In the library, a green BPM is within 6% of the deck on air and a green key mixes with it; <b>Match</b> puts the best fits first.</p>
+    <form method="dialog" class="dlg-actions"><button class="btn">Done</button></form>
   </dialog>
 
   <dialog id="settingsDialog" class="dlg">

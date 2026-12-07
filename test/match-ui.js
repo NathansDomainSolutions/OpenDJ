@@ -77,8 +77,11 @@ app.on('browser-window-created', (_e, win) => {
     const click = (sel, shift = false) => js(`document.querySelector(${JSON.stringify(sel)}).dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: ${shift} }))`);
     const key = (k, code, shift = false) => js(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, code: ${JSON.stringify(code)}, shiftKey: ${shift}, bubbles: true })); document.body.dispatchEvent(new KeyboardEvent('keyup', { key: ${JSON.stringify(k)}, code: ${JSON.stringify(code)}, bubbles: true }))`);
     const report = {};
+    // No keys are bound out of the box: bind the ones this test presses.
+    const bindKeys = () => js(`Object.entries({ 'B.matchTempo': 'Shift+Period', 'B.sync': 'Period', xfSlamRight: 'Shift+ArrowRight', pauseAll: 'Space' }).forEach(([a, c]) => window.cdjDebug.keys.set(a, c))`);
     try {
       await sleep(1000);
+      await bindKeys();
       // Analyse every track (loading does it), ending with A minor on A and F sharp on B.
       for (const [id, d] of [['c', 'B'], ['dm', 'B'], ['fs', 'B'], ['am', 'A']]) {
         await click(`tr[data-id="${id}"] [data-load="${d}"]`);

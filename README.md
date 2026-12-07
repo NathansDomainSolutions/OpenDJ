@@ -12,6 +12,11 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.5.4-beta: bind your own keys
+
+- **Every keyboard shortcut is now yours to set.** The old fixed keys (X / Z / C, the number row, Q / W, space and the rest) are gone, so nothing fires by accident. The **⌨** button in the top bar opens the key editor: Global and Deck A–D tabs, about 40 actions per deck including the grid tools (**Alt**, ÷2, ×2, Tap, Beat 1) and key controls. Click a box, press a key, with Ctrl / Alt / Shift if you like. Held actions (cue, nudge, reverse) hold while the key is down. Keys are bound by position, so they stay put on any keyboard layout.
+- `npm run test:keys` checks the editor and the bindings end to end.
+
 ## What's new in 0.5.3-beta: a calmer look, one search box, grid tools on the deck
 
 - **Spotify search is gone.** It needed a developer key, and its YouTube matches were often wrong. The Search tab is now one box: type words to search YouTube, or paste a link and the button turns into **Get**. The yt-dlp status chip moved from the top bar to the search box, where it matters.
@@ -243,16 +248,15 @@ Your library and downloads live in `%APPDATA%\OscarDJ` on Windows, `~/Library/Ap
 
 ## Keyboard
 
-| Deck A | Deck B | Mixer |
-|---|---|---|
-| `X` play / pause | `,` play / pause | `←` `→` crossfader |
-| `Z` cue | `M` cue | `Shift` + arrows: slam |
-| `C` sync | `.` sync | `/` filter library |
-| `Shift`+`C` match tempo only | `Shift`+`.` match tempo only | |
-| `1`–`4` hot cues | `7`–`0` hot cues | `?` help |
-| `Q` / `W` nudge | `O` / `P` nudge | |
+Every shortcut is yours to bind; nothing is bound out of the box. Open the editor with the **⌨** button in the
+top bar, pick **Global** or a deck, click a box and press the key you want (Ctrl, Alt and Shift combinations
+work). Backspace clears a box, Esc cancels. A key does one thing: binding it somewhere else moves it. Keys are
+saved between sessions.
 
-Shift + a hot cue key clears it.
+What you can bind: play, cue (held), sync, match tempo, nudge (held), beat jump, 1–16 beat loops, loop in / out /
+halve / double / reloop, all 8 hot cues, headphone cue, slip, reverse (held), brake, spin, BPM ÷2 / ×2 / Alt / Tap,
+Beat 1, 4/4 ↔ 3/4, key up / down / reset / lock / match for each deck; pause all, crossfader moves, Snap, Phrase,
+Record, library search and expand globally. Esc (leave the expanded library) and F11 (fullscreen) are fixed.
 
 ## yt-dlp
 

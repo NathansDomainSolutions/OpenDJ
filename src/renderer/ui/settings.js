@@ -4,7 +4,6 @@ import { mvScreen } from './video.js';
 import { renderLibrary, attribution } from './library.js';
 
 export function setupDialogs() {
-  $('#helpBtn').addEventListener('click', () => $('#helpDialog').showModal());
   $('#creditsBtn').addEventListener('click', () => {
     const lines = [...state.played.values()].map(attribution);
     $('#creditsText').value = lines.length ? `Music credits\n\n${lines.join('\n')}` : 'Play a Creative Commons track and it will show up here.';

@@ -109,3 +109,18 @@ body:not([data-theme='cherry']) .xy-puck { background: radial-gradient(circle at
 
 /* ------------------------------------------------------------------ theme switch: change at once, no hundreds of fades */
 body.theme-switching *, body.theme-switching *::before, body.theme-switching *::after { transition: none !important; }
+
+/* ------------------------------------------------------------------ the keyboard editor */
+.kb-dlg { width: min(720px, 94vw); }
+.kb-bar { display: flex; align-items: center; gap: 12px; margin: 8px 0 10px; }
+.kb-bar #kbCount { margin-left: auto; }
+.kb-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 18px; max-height: 52vh; overflow: auto; padding: 2px 4px 2px 0; }
+.kb-row { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.kb-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kb-key { min-width: 110px; height: 26px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--ctl-edge, var(--line-2)); background: var(--panel); color: var(--text); font: 600 12px/1 var(--sans); }
+.kb-key.unset { color: var(--dim); font-weight: 500; }
+.kb-key:hover { border-color: var(--ui); }
+.kb-key.listening { border-color: var(--ui); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ui) 45%, transparent); color: var(--ui); }
+.kb-clear { width: 22px; height: 22px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); padding: 0; }
+.kb-clear:hover { background: var(--panel-3); color: var(--text); }
+.kb-clear[hidden] { visibility: hidden; display: inline-block; }

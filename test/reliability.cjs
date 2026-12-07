@@ -69,7 +69,7 @@ app.on('browser-window-created', (_event, win) => {
       await wait(`Math.abs(window.cdjDebug.mixer.decks.A.bpm - 128) < 0.01`);
       await click('#deckA .play');
       await sleep(400);
-      await js(`document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'q', bubbles:true}))`);
+      await js(`window.cdjDebug.keys.set('A.nudgeBack', 'KeyQ'); document.body.dispatchEvent(new KeyboardEvent('keydown', {key:'q', code:'KeyQ', bubbles:true}))`);
       assert.equal(await js('window.cdjDebug.mixer.decks.A.bendFactor'), 0.96);
       await js(`window.dispatchEvent(new Event('blur'))`);
       assert.equal(await js('window.cdjDebug.mixer.decks.A.bendFactor'), 1, 'focus loss releases nudge');
