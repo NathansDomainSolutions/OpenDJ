@@ -39,15 +39,21 @@ export async function refreshLibrary() {
 let rekeying = false;
 async function rekeyFromChroma() {
   if (rekeying) return;
-  const old = state.tracks.filter((t) => KEY_CHROMA_VERSIONS.includes(t.keyVersion) && Array.isArray(t.chroma) && t.chroma.length === 12);
+  // The list leaves the chroma out (it's heavy): each track is fetched whole.
+  const old = state.tracks.filter((t) => KEY_CHROMA_VERSIONS.includes(t.keyVersion));
   if (!old.length) return;
   rekeying = true;
   try {
+    let changed = 0;
     for (const t of old) {
-      const k = keyFromChroma(t.chroma, t.tuning || 0);
-      await saveTrack(t, { key: k ? k.key : -1, keyVersion: KEY_VERSION });
+      const full = await api.library.get(t.id);
+      if (!Array.isArray(full?.chroma) || full.chroma.length !== 12) continue; // found again from the audio on load
+      const k = keyFromChroma(full.chroma, full.tuning || 0);
+      const key = k ? k.key : -1;
+      if (key !== t.key) changed++;
+      await saveTrack(t, { key, keyVersion: KEY_VERSION });
     }
-    renderLibrary();
+    if (changed) renderLibrary();
   } finally {
     rekeying = false;
   }
