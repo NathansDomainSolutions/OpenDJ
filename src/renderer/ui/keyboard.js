@@ -1,5 +1,5 @@
-// Keyboard: every shortcut is yours to bind (the ? button opens the editor). Nothing is bound
-// out of the box. A binding is a physical key (KeyboardEvent.code, so it doesn't move with the
+// Keyboard: every shortcut is yours to bind (the Keys button opens the editor). Out of the box
+// only Space is bound: pause everything / start the synced decks together. A binding is a physical key (KeyboardEvent.code, so it doesn't move with the
 // keyboard layout) plus any of Ctrl / Alt / Shift, saved in localStorage as { action: combo }.
 import { $, $$, mixer, group, DECKS, activeDecks, state, clamp, ui, store, toast, escapeHtml, pick } from './core.js';
 import { hotcue } from './grid.js';
@@ -7,6 +7,9 @@ import { markPlayed } from './deck.js';
 import { togglePlay, doSync, matchTempo } from './sync-ui.js';
 
 const STORE_KEY = 'keybinds';
+// Bound once, on first run (or the first run of a version that adds one); unbind them and they stay unbound.
+const DEFAULT_BINDS = { pauseAll: 'Space' };
+const DEFAULTS_KEY = 'keybindDefaults'; // which defaults were already offered
 const NUDGE = 0.04; // ±4% while the key is held
 
 // ---------------------------------------------------------------- the actions
@@ -125,6 +128,15 @@ function load() {
   }
   for (const id of Object.keys(binds)) if (!ACTIONS.has(id) || !binds[id]) delete binds[id];
   byCombo = new Map(Object.entries(binds).map(([id, c]) => [c, id]));
+  let offered = [];
+  try {
+    offered = JSON.parse(store.get(DEFAULTS_KEY, '[]')) || [];
+  } catch {}
+  const fresh = Object.keys(DEFAULT_BINDS).filter((id) => !offered.includes(id));
+  if (!fresh.length) return;
+  for (const id of fresh) if (!binds[id] && !byCombo.has(DEFAULT_BINDS[id])) binds[id] = DEFAULT_BINDS[id];
+  save();
+  store.set(DEFAULTS_KEY, JSON.stringify([...offered, ...fresh]));
 }
 
 function save() {
@@ -191,6 +203,8 @@ export function setupKeyboard() {
     a.down();
   });
   window.addEventListener('keyup', (e) => {
+    // A bound Space mustn't also press the button that has focus (buttons click on Space's keyup).
+    if (!typing(e) && byCombo.has(comboOf(e))) e.preventDefault();
     const up = held.get(e.code);
     held.delete(e.code);
     up?.();

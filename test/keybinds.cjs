@@ -23,13 +23,27 @@ app.on('browser-window-created', (_e, win) => {
     try {
       for (let i = 0; i < 100 && !(await js(`!!document.querySelector('tr[data-id="t1"]') && !!window.cdjDebug?.keys`)); i++) await sleep(100);
       if (reloaded) {
-        assert.deepEqual(await js('window.cdjDebug.keys.get()'), { 'A.play': 'Shift+KeyX', 'A.nudgeBack': 'KeyQ' }, 'bindings survive a restart');
-        console.log('PASS bindings survive a reload'); app.exit(0); return;
+        assert.deepEqual(await js('window.cdjDebug.keys.get()'), { pauseAll: 'Space', 'A.play': 'Shift+KeyX', 'A.nudgeBack': 'KeyQ' }, 'bindings survive a restart');
+        console.log('PASS bindings survive a reload');
+        // Space: pauses whatever plays at once, and the next press starts it again.
+        await js(`document.querySelector('tr[data-id="t1"] [data-load="A"]').click()`);
+        for (let i = 0; i < 100 && !(await js(`!!window.cdjDebug.mixer.decks.A.buffer && !document.querySelector('#deckA.loading')`)); i++) await sleep(50);
+        await js(`document.querySelector('#deckA .play').focus(); document.querySelector('#deckA .play').click()`);
+        await sleep(200);
+        assert.equal(await js('window.cdjDebug.mixer.decks.A.playing'), true);
+        await key('keydown', 'Space', '', 'document.activeElement'); await key('keyup', 'Space', '', 'document.activeElement');
+        await sleep(100);
+        assert.equal(await js('window.cdjDebug.mixer.decks.A.playing'), false, 'Space pauses (and the focused Play button is not pressed as well)');
+        await key('keydown', 'Space'); await key('keyup', 'Space');
+        await sleep(200);
+        assert.equal(await js('window.cdjDebug.mixer.decks.A.playing'), true, 'Space again resumes');
+        console.log('PASS Space pauses and resumes');
+        app.exit(0); return;
       }
-      assert.deepEqual(await js('window.cdjDebug.keys.get()'), {}, 'nothing bound out of the box');
+      assert.deepEqual(await js('window.cdjDebug.keys.get()'), { pauseAll: 'Space' }, 'only Space is bound out of the box');
       await js(`document.querySelector('tr[data-id="t1"] [data-load="A"]').click()`);
       for (let i = 0; i < 100 && !(await js(`!!window.cdjDebug.mixer.decks.A.buffer && !document.querySelector('#deckA.loading')`)); i++) await sleep(50);
-      for (const c of ['Space', 'KeyX', 'KeyZ', 'Comma']) { await key('keydown', c); await key('keyup', c); }
+      for (const c of ['KeyX', 'KeyZ', 'Comma']) { await key('keydown', c); await key('keyup', c); }
       await sleep(200);
       assert.equal(await js('window.cdjDebug.mixer.decks.A.playing'), false, 'old default keys do nothing');
       console.log('PASS nothing bound; old keys do nothing');
