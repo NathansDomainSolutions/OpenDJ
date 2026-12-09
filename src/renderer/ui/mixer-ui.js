@@ -1,6 +1,5 @@
-// The mixer: channel strips, crossfader / 4-deck XY pad, master volume, and the SFX pads.
-import { SOUNDS } from '../sfx.js';
-import { $, $$, mixer, DECKS, state, escapeHtml, leadDeck, fourDecks, clamp, store, pick } from './core.js';
+// The mixer: channel strips, crossfader / 4-deck XY pad, master volume and Master FX.
+import { $, $$, mixer, DECKS, state, leadDeck, fourDecks, clamp, store, pick } from './core.js';
 import { Knob } from './knob.js';
 import { snapOn } from './sync-ui.js';
 import { renderLibrarySoon } from './library.js';
@@ -138,29 +137,8 @@ export function buildMixer() {
   );
 }
 
-function playSfx(sound, pad) {
-  mixer.resume();
-  const ctx = mixer.ctx;
-  const deck = leadDeck();
-  const beat = deck ? 60 / deck.effectiveBpm : 0.5;
-  let t = ctx.currentTime + 0.01;
-  if (deck && $('#sfxQuantize').checked) {
-    // Next beat of the lead deck, on the audio clock.
-    const p = deck.position;
-    const next = deck.grid.posAt(Math.ceil(deck.grid.beatAt(p) + 0.02));
-    // Decks reach the speakers through the fx node, a moment later; SFX don't, so wait that out too.
-    t = ctx.currentTime + (next - p) / deck.speed + deck.fxDelay;
-  }
-  sound.play(ctx, mixer.sfx, t, beat);
-  pad.classList.remove('hit');
-  setTimeout(() => {
-    void pad.offsetWidth;
-    pad.classList.add('hit');
-  }, Math.max(0, (t - ctx.currentTime) * 1000));
-}
-
-export function setupSfx() {
-  // Master FX, timed to the deck on air; re-timed when that deck or its tempo changes.
+/** Master FX (in the middle column), timed to the deck on air; re-timed when that deck or its tempo changes. */
+export function setupMasterFx() {
   mixer.masterFx.source = () => leadDeck();
   buildFxSlots($('#masterFxSlots'), mixer.masterFx, { key: 'master', master: true });
   let last = '';
@@ -171,11 +149,4 @@ export function setupSfx() {
     else mixer.masterFx.retime();
     last = now;
   }, 400);
-
-  $('#sfxGrid').innerHTML = SOUNDS.map((s, i) => `<button class="sfx-pad" data-i="${i}">${escapeHtml(s.label)}</button>`).join('');
-  $('#sfxGrid').addEventListener('pointerdown', (e) => {
-    const pad = e.target.closest('.sfx-pad');
-    if (pad) playSfx(SOUNDS[pad.dataset.i], pad);
-  });
-  $('#sfxLevel').addEventListener('input', (e) => mixer.sfx.gain.setTargetAtTime(Number(e.target.value), mixer.ctx.currentTime, 0.01));
 }

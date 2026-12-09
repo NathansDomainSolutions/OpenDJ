@@ -1,6 +1,7 @@
 // Frame-time benchmark: two full-length tracks playing, then measure how smoothly the page draws.
 // Run: npx electron test/perf-frame.cjs   (add --profile to print the hottest functions)
 const { app, ipcMain } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { TRACKS, clickWav } = require('./sync-harness/wav.cjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oscardj-perf-'));
@@ -20,7 +21,7 @@ if (!files.length) {
 const ids = ['one', 'two'];
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ version: 1, tracks: ids.map((id, i) => ({
   id, file: files[i % files.length], title: id, artist: 'Perf', duration: 300, bpm: 128, beatOffset: 0.123, downbeat: 0.123, beatsPerBar: 4,
-  gridSource: 'user', key: 0, keyVersion: 4, source: { kind: 'local' },
+  gridSource: 'user', key: 0, keyVersion: 5, source: { kind: 'local' },
 })) }));
 const handle = ipcMain.handle.bind(ipcMain);
 ipcMain.handle = (channel, fn) => handle(channel, (...args) => {

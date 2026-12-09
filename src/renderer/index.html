@@ -6,87 +6,68 @@
         content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; media-src 'self' blob:; connect-src 'self'" />
   <title>OscarDJ</title>
   <link rel="stylesheet" href="styles.css" />
-  <link rel="stylesheet" href="aero.css" />
-  <link rel="stylesheet" href="pro.css" />
-  <link rel="stylesheet" href="polish.css" />
 </head>
-<body>
-  <!-- The knob caps' chrome gradient (see aero.css). -->
-  <svg width="0" height="0" style="position: absolute" aria-hidden="true"><defs>
-    <radialGradient id="knobCap" cx="35%" cy="26%" r="85%"><stop offset="0" class="kc0" /><stop offset="0.5" class="kc1" /><stop offset="1" class="kc2" /></radialGradient>
-  </defs></svg>
+<body data-theme="seven">
   <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
-      <span class="brand-name">Oscar<b>DJ</b></span>
+    <div class="brand"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">OscarDJ</span></div>
+    <div class="tb-group master">
+      <span class="label">Volume</span>
+      <input id="masterVol" class="hslider" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Master volume" />
+      <div class="meter meter-h" id="masterMeter"><div class="meter-fill"></div><div class="meter-peak"></div></div>
     </div>
-    <div class="top-center">
-      <div class="master">
-        <span class="label">Volume</span>
-        <input id="masterVol" class="hslider" type="range" min="0" max="1" step="0.01" value="0.85" aria-label="Master volume" />
-        <div class="meter meter-h" id="masterMeter"><div class="meter-fill"></div><div class="meter-peak"></div></div>
+    <div class="tb-group curve">
+      <span class="label">Crossfader</span>
+      <div class="seg" id="curveSeg" role="radiogroup" aria-label="Crossfader curve">
+        <button data-curve="smooth" class="on" role="radio" aria-checked="true" title="Smooth blend between the decks">Blend</button><button data-curve="cut" role="radio" aria-checked="false" title="Scratch curve: both decks full until the very edges">Cut</button>
       </div>
-      <div class="curve">
-        <span class="label">Crossfade</span>
-        <div class="seg" id="curveSeg" role="radiogroup" aria-label="Crossfader curve">
-          <button data-curve="smooth" class="on" role="radio" aria-checked="true">Blend</button>
-          <button data-curve="cut" role="radio" aria-checked="false">Cut</button>
-        </div>
-      </div>
-      <div class="assist">
-        <button class="chip snap on" id="snapBtn" aria-pressed="true" title="Snap (quantize): a dragged waveform, record or overview, pressing play, loops and beat jumps land on the beat, lined up with the other playing deck. Beats pull hardest, then ½, ¼, ⅛ and ⅟₁₆.">Snap</button>
-        <button class="chip" id="phraseBtn" aria-pressed="false" title="Phrase Sync: pressing play on a synced deck waits for the next phrase of the deck that's playing (a section change, or every 16 bars) and starts right on it. The deck counts down the bars. Press play again to cancel.">Phrase</button>
-      </div>
-      <div class="colorfx">
-        <span class="label" title="What every channel's colour knob does (the knob under the EQ)">Colour</span>
-        <select id="colorFx" class="field small" aria-label="Colour effect on the channel knobs">
-          <option value="filter">Filter</option><option value="space">Space</option><option value="dubecho">Dub echo</option><option value="noise">Noise</option><option value="crush">Crush</option>
-        </select>
-      </div>
-      <div class="phones" title="Headphones: cue the channels with their CUE button lit. Set up where the headphones are in ⚙ Settings → Headphones.">
-        <span class="label">Phones</span>
-        <div class="knob" id="phonesMix" data-label="Cue·Mix"></div>
-        <div class="knob" id="phonesLevel" data-label="Level"></div>
-      </div>
+    </div>
+    <div class="tb-group assist">
+      <button class="chip snap on" id="snapBtn" aria-pressed="true" title="Snap (quantize): a dragged waveform, record or overview, pressing play, loops and beat jumps land on the beat, lined up with the other playing deck.">Snap</button>
+      <button class="chip" id="phraseBtn" aria-pressed="false" title="Phrase Sync: pressing play on a synced deck waits for the next phrase of the deck that's playing (a section change, or every 16 bars) and starts right on it. Press play again to cancel.">Phrase</button>
+    </div>
+    <div class="tb-group colorfx">
+      <span class="label" title="What every channel's colour knob does (the knob under the EQ)">Colour knob</span>
+      <select id="colorFx" class="field small" aria-label="Colour effect on the channel knobs">
+        <option value="filter">Filter</option><option value="space">Space</option><option value="dubecho">Dub echo</option><option value="noise">Noise</option><option value="crush">Crush</option>
+      </select>
+    </div>
+    <div class="tb-group phones" title="Headphones: cue the channels with their CUE button lit. Set up where the headphones are in Settings → Headphones.">
+      <span class="label">Phones</span>
+      <div class="knob" id="phonesMix" data-label="Cue/Mix"></div>
+      <div class="knob" id="phonesLevel" data-label="Level"></div>
     </div>
     <div class="top-right">
       <button class="chip rec" id="recBtn" aria-pressed="false" title="Record the mix to a WAV file, with a tracklist (.cue and .txt) beside it">● Rec</button>
-      <button class="chip" id="perfChip" aria-pressed="false" title="Performance mode: no network, no background downloads, AI stems wait until no deck is playing, and decks on air can't be loaded over">Live</button>
+      <button class="chip" id="perfChip" aria-pressed="false" title="Live mode: no network, no background downloads, AI stems wait until no deck is playing, and decks on air can't be loaded over">Live</button>
       <button class="chip" id="aiChip" hidden>AI stems</button>
       <button class="chip" id="creditsBtn" hidden title="Credits for Creative Commons tracks you've played">Credits <span id="creditsCount">0</span></button>
-      <button class="chip icon" id="settingsBtn" title="Settings" aria-label="Settings">⚙</button>
-      <button class="chip icon" id="helpBtn" title="Keyboard: bind your own keys" aria-label="Keyboard">⌨</button>
+      <button class="chip" id="settingsBtn" title="Settings">Settings</button>
+      <button class="chip" id="helpBtn" title="Keyboard shortcuts: bind your own keys">Keys</button>
     </div>
   </header>
 
-  <section class="waves">
-    <div class="wave-row" data-deck="A">
-      <span class="wave-tag">A</span>
-      <canvas id="waveA" class="scroll-wave"></canvas>
-    </div>
-    <div class="wave-row" data-deck="B">
-      <span class="wave-tag">B</span>
-      <canvas id="waveB" class="scroll-wave"></canvas>
-    </div>
-    <div class="wave-row extra" data-deck="C">
-      <span class="wave-tag">C</span>
-      <canvas id="waveC" class="scroll-wave"></canvas>
-    </div>
-    <div class="wave-row extra" data-deck="D">
-      <span class="wave-tag">D</span>
-      <canvas id="waveD" class="scroll-wave"></canvas>
-    </div>
-    <div class="zoom">
-      <button id="zoomOut" title="Zoom out">−</button>
-      <button id="zoomIn" title="Zoom in">+</button>
-    </div>
-  </section>
+  <nav class="viewtabs" role="tablist" aria-label="Views">
+    <button class="vtab on" data-view="mix" role="tab" aria-selected="true">Mix</button>
+    <button class="vtab" data-view="find" role="tab" aria-selected="false">Find music</button>
+  </nav>
 
-  <main class="console">
-    <section class="deck" id="deckA" data-deck="A"></section>
+  <div class="view on" id="viewMix" data-view="mix">
+    <section class="waves">
+      <div class="wave-row" data-deck="A"><span class="wave-tag">A</span><canvas id="waveA" class="scroll-wave"></canvas></div>
+      <div class="wave-row" data-deck="B"><span class="wave-tag">B</span><canvas id="waveB" class="scroll-wave"></canvas></div>
+      <div class="wave-row extra" data-deck="C"><span class="wave-tag">C</span><canvas id="waveC" class="scroll-wave"></canvas></div>
+      <div class="wave-row extra" data-deck="D"><span class="wave-tag">D</span><canvas id="waveD" class="scroll-wave"></canvas></div>
+      <div class="zoom">
+        <button id="zoomOut" title="Show more of the track">−</button>
+        <button id="zoomIn" title="Show less of the track">+</button>
+      </div>
+    </section>
 
-    <section class="mixer">
-      <div class="strips">
+    <main class="console">
+      <section class="deck" id="deckA" data-deck="A"></section>
+
+      <section class="mixer">
+        <div class="strips">
         <div class="strip extra" data-deck="C">
           <div class="knobs">
             <div class="knob" data-param="trim" data-label="Gain"></div>
@@ -140,44 +121,44 @@
           </div>
         </div>
       </div>
-      <div class="mv" id="mvCenter" hidden>
-        <video class="mv-video" muted playsinline preload="auto" aria-label="Music video of the loudest deck"></video>
-        <button class="mv-get" title="Download a small, muted copy of this track's video (once)">▶ Music video</button>
-        <span class="mv-tag"></span>
-      </div>
-      <div class="xypad extra" id="xyPad" role="slider" aria-label="4-deck mix: drag toward a corner" tabindex="0">
-        <span class="xy-tag" data-deck="A">A</span><span class="xy-tag" data-deck="B">B</span>
-        <span class="xy-tag" data-deck="C">C</span><span class="xy-tag" data-deck="D">D</span>
-        <span class="xy-puck"></span>
-      </div>
-      <div class="xfader">
-        <span class="xf-l">A</span>
-        <input id="crossfader" class="hslider xf" type="range" min="0" max="1" step="0.005" value="0.5" aria-label="Crossfader" />
-        <span class="xf-r">B</span>
-      </div>
-    </section>
+        <div class="mv" id="mvCenter" hidden>
+          <video class="mv-video" muted playsinline preload="auto" aria-label="Music video of the loudest deck"></video>
+          <button class="mv-get" title="Download a small, muted copy of this track's video (once)">▶ Music video</button>
+          <span class="mv-tag"></span>
+        </div>
+        <div class="xypad extra" id="xyPad" role="slider" aria-label="4-deck mix: drag toward a corner" tabindex="0">
+          <span class="xy-tag" data-deck="A">A</span><span class="xy-tag" data-deck="B">B</span>
+          <span class="xy-tag" data-deck="C">C</span><span class="xy-tag" data-deck="D">D</span>
+          <span class="xy-puck"></span>
+        </div>
+        <div class="xfader">
+          <span class="xf-l">A</span>
+          <input id="crossfader" class="hslider xf" type="range" min="0" max="1" step="0.005" value="0.5" aria-label="Crossfader" />
+          <span class="xf-r">B</span>
+        </div>
+        <fieldset class="master-fx">
+          <legend title="Effects on the whole mix, timed to the deck on air">Master FX</legend>
+          <div class="fx-slots" id="masterFxSlots"></div>
+        </fieldset>
+      </section>
 
-    <section class="deck" id="deckB" data-deck="B"></section>
-    <section class="deck extra" id="deckC" data-deck="C"></section>
-    <section class="deck extra" id="deckD" data-deck="D"></section>
-  </main>
+      <section class="deck" id="deckB" data-deck="B"></section>
+      <section class="deck extra" id="deckC" data-deck="C"></section>
+      <section class="deck extra" id="deckD" data-deck="D"></section>
+    </main>
 
-  <section class="browser">
-    <div class="browser-grip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the library and search" title="Drag up for a bigger library / search list (double-click to reset)" tabindex="0"></div>
-    <nav class="tabs" role="tablist">
-      <button class="tab on" data-tab="library" role="tab" aria-selected="true">Library <span id="libCount" class="count">0</span></button>
-      <button class="tab" data-tab="cc" role="tab" aria-selected="false">Search</button>
-      <button class="tab" data-tab="sfx" role="tab" aria-selected="false">FX</button>
-      <div class="tab-tools" data-for="library">
-        <input id="libFilter" class="field" type="search" placeholder="Search   bpm:120-128  key:~8A  genre:house  ★4" title="Words must all appear. Also: bpm:120-128, bpm:>=124, key:8A or key:Am (key:~8A = mixes with 8A), genre:…, artist:…, rating:4 or ★4, played:0, year:2020-2023" />
-        <button class="btn ghost" id="libMatch" aria-pressed="false">Match</button>
+    <section class="browser">
+      <div class="browser-grip" role="separator" aria-orientation="horizontal" aria-label="Drag to resize the library" title="Drag up for a bigger library (double-click to reset)" tabindex="0"></div>
+      <div class="lib-bar">
+        <span class="lib-title">Library <span id="libCount" class="count">0</span></span>
+        <input id="libFilter" class="field" type="search" placeholder="Filter: words, bpm:120-128, key:~8A, genre:house, ★4" title="Words must all appear. Also: bpm:120-128, bpm:>=124, key:8A or key:Am (key:~8A = mixes with 8A), genre:…, artist:…, rating:4 or ★4, played:0, year:2020-2023" />
+        <button class="btn" id="libMatch" aria-pressed="false" title="Put the tracks that mix best with the deck on air first">Match</button>
+        <span class="spacer"></span>
         <button class="btn" id="addMenu" aria-haspopup="menu">Add ▾</button>
-        <button class="btn ghost" id="moreMenu" aria-haspopup="menu">More ▾</button>
+        <button class="btn" id="moreMenu" aria-haspopup="menu">More ▾</button>
+        <button class="btn" id="browseMax" title="Give the library the full window (Esc to go back)">Expand</button>
       </div>
-      <button class="btn ghost" id="browseMax" title="Give the library / search the full window (Esc to go back)">Expand ⤢</button>
-    </nav>
-
-    <div class="panel on" data-panel="library">
+      <div class="panel on" data-panel="library">
       <div class="lib-layout">
         <nav class="lib-side" id="libSide" aria-label="Library views"></nav>
         <div class="lib-main">
@@ -197,7 +178,7 @@
             </div>
             <div class="empty" id="libEmpty">
               <p class="empty-title">Your crate is empty</p>
-              <p>Drop audio files or folders anywhere in this window, use <b>Add ▾</b> (files, a folder, or your Rekordbox, Traktor or Serato collection), or grab tracks from the search tab.</p>
+              <p>Drop audio files or folders anywhere in this window, use <b>Add ▾</b> (files, a folder, or your Rekordbox, Traktor or Serato collection), or get tracks from the <b>Find music</b> tab.</p>
             </div>
           </div>
           <div class="preview-bar" id="previewBar" hidden>
@@ -210,37 +191,41 @@
         </div>
       </div>
     </div>
+    </section>
+  </div>
 
-    <div class="panel" data-panel="cc">
+  <section class="view find" id="viewFind" data-view="find">
+    <div class="find-box">
+      <h2>Find music</h2>
       <form id="ccSearchForm" class="cc-bar">
         <input id="ccQuery" class="field grow" type="search" placeholder="Search YouTube, or paste a link to download it" aria-label="Search YouTube or paste a link" />
         <button class="btn primary" id="ccGo" type="submit">Search</button>
         <button class="chip" id="ytdlpChip" type="button" title="yt-dlp status">yt-dlp …</button>
       </form>
       <p class="cc-note" title="Search shows the same results as youtube.com. Downloads are not license-checked, so tracks without a CC license show as UNCHECKED.">
-        Try “lofi beat”, “house loop” or “funk breakbeat”. Results are plain YouTube search with no license check, so tracks show as <b>UNCHECKED</b>.
+        Try “lofi beat”, “house loop” or “funk breakbeat”. Downloads go straight into your library. Results are plain YouTube search with no license check, so tracks show as <b>UNCHECKED</b>.
       </p>
       <div id="ccStatus" class="cc-status" hidden></div>
       <div id="ccInfo" class="cc-info" hidden></div>
       <div id="ccResults" class="cc-results"></div>
     </div>
-    <div class="panel" data-panel="sfx">
-    <div class="master-fx">
-      <span class="label" title="Effects on the whole mix, timed to the deck on air">Master FX</span>
-      <div class="fx-slots" id="masterFxSlots"></div>
-    </div>
-    <div class="sfx-bar">
-      <span class="muted small">Dubstep / dariacore one-shots, made live — no samples. They play over the master.</span>
-      <label class="sfx-q" title="Start each sound on the next beat of the playing deck"><input type="checkbox" id="sfxQuantize" checked /> Quantize</label>
-      <span class="label">Level</span>
-      <input id="sfxLevel" class="hslider" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="SFX level" />
-    </div>
-    <div class="sfx-grid" id="sfxGrid"></div>
-    </div>
   </section>
+
+  <footer class="statusbar" aria-live="off">
+    <span class="sb-deck" data-deck="A"></span>
+    <span class="sb-deck" data-deck="B"></span>
+    <span class="sb-deck extra" data-deck="C"></span>
+    <span class="sb-deck extra" data-deck="D"></span>
+    <span class="sb-fill"></span>
+    <span class="sb-msg" id="sbMsg"></span>
+  </footer>
 
   <div id="dropOverlay" class="drop-overlay" hidden><div>Drop audio files to add them</div></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="morphy" class="morphy" hidden aria-hidden="true">
+    <img src="img/morphy.jpg" alt="" />
+    <svg class="bolt" viewBox="0 0 100 300" preserveAspectRatio="none"><path d="" /></svg>
+  </div>
 
   <dialog id="helpDialog" class="dlg kb-dlg">
     <h2>Keyboard</h2>
@@ -255,40 +240,18 @@
     <div class="kb-list" id="kbList"></div>
     <p class="muted small">Cue: hold it on the cue point to play until you let go. Hot cues: click an empty pad to set it (inside a loop it saves the loop), click again to jump, right-click to name, colour or delete.
       Knobs: drag up/down, scroll, double-click to reset. Tempo slider: double-click to reset. In the library, a green BPM is within 6% of the deck on air and a green key mixes with it; <b>Match</b> puts the best fits first.</p>
-    <form method="dialog" class="dlg-actions"><button class="btn">Done</button></form>
+    <form method="dialog" class="dlg-actions"><button class="btn">OK</button></form>
   </dialog>
 
   <dialog id="settingsDialog" class="dlg">
     <h2>Settings</h2>
     <section class="set-section">
-      <h3>Theme</h3>
-      <div class="theme-cards" role="radiogroup" aria-label="Theme">
-        <button class="theme-card" data-theme="aero" role="radio" aria-checked="true">
-          <span class="swatch aero"><i></i><i></i><i></i></span><b>Aero</b><span class="muted small">Blue sky, glass and gloss</span>
-        </button>
-        <button class="theme-card" data-theme="meadow" role="radio" aria-checked="false">
-          <span class="swatch meadow"><i></i><i></i><i></i></span><b>Meadow</b><span class="muted small">Fresh grass, clear sky</span>
-        </button>
-        <button class="theme-card" data-theme="aurora" role="radio" aria-checked="false">
-          <span class="swatch aurora"><i></i><i></i><i></i></span><b>Aurora</b><span class="muted small">Night glass, northern lights</span>
-        </button>
-        <button class="theme-card" data-theme="chrome" role="radio" aria-checked="false">
-          <span class="swatch chrome"><i></i><i></i><i></i></span><b>Chrome</b><span class="muted small">Y2K silver, candy colours</span>
-        </button>
-        <button class="theme-card" data-theme="cherry" role="radio" aria-checked="false">
-          <span class="swatch cherry"><i></i><i></i><i></i></span><b>Cherry Pop</b><span class="muted small">Glossy red, cherries everywhere</span>
-        </button>
-      </div>
-    </section>
-    <section class="set-section">
-      <h3>Font</h3>
-      <div class="font-cards" role="radiogroup" aria-label="Font">
-        <button class="font-card" data-font="aero" role="radio" aria-checked="true" style="font-family: 'Istok Web', sans-serif">Aero</button>
-        <button class="font-card" data-font="arial" role="radio" aria-checked="false" style="font-family: Arial, sans-serif">Arial</button>
-        <button class="font-card" data-font="segoe" role="radio" aria-checked="false" style="font-family: 'Segoe UI', sans-serif">Segoe UI</button>
-        <button class="font-card" data-font="playfair" role="radio" aria-checked="false" style="font-family: 'Playfair Display', serif">Playfair Display</button>
-        <button class="font-card" data-font="script" role="radio" aria-checked="false" style="font-family: 'Dancing Script', cursive; font-size: 17px">Dancing Script</button>
-        <button class="font-card" data-font="mono" role="radio" aria-checked="false" style="font-family: 'Cascadia Mono', Consolas, monospace">Monospace</button>
+      <h3>Look</h3>
+      <div class="set-grid">
+        <span>Colours</span>
+        <div class="seg" id="themeSeg" role="radiogroup" aria-label="Colours">
+          <button data-theme="seven" class="on" role="radio" aria-checked="true">Classic (light)</button><button data-theme="night" role="radio" aria-checked="false">Night (dark)</button>
+        </div>
       </div>
     </section>
     <section class="set-section">
@@ -370,7 +333,20 @@
       </div>
       <p class="muted small">4 decks adds C and D, and the crossfader becomes an XY pad: drag toward a corner to bring that deck in. Decks go compact to fit.</p>
     </section>
-    <form method="dialog" class="dlg-actions"><button class="btn">Done</button></form>
+    <section class="set-section">
+      <h3>Fun</h3>
+      <div class="set-grid">
+        <span>Morphy lightning</span>
+        <div class="morphy-row">
+          <div class="seg" id="morphySeg" role="radiogroup" aria-label="Morphy lightning on play" title="Every time you press Play: a lightning strike, a very loud thunderclap, and Paul Morphy flashing behind it">
+            <button data-morphy="off" class="on" role="radio" aria-checked="true">Off</button><button data-morphy="on" role="radio" aria-checked="false">On</button>
+          </div>
+          <button type="button" class="btn" id="morphyTest">Test it</button>
+        </div>
+      </div>
+      <p class="muted small">Pressing Play strikes lightning, flashes Paul Morphy (1859 portrait, public domain) and plays a very loud thunderclap through your main output. Mind your ears and your audience.</p>
+    </section>
+    <form method="dialog" class="dlg-actions"><button class="btn">OK</button></form>
   </dialog>
 
   <dialog id="creditsDialog" class="dlg">
@@ -458,7 +434,7 @@
           <button class="lp" data-beats="8">8</button>
           <button class="lp" data-beats="16">16</button>
           <button class="mini loop-double" title="Double the loop">2×</button>
-          <button class="mini reloop" title="Reloop: back into the last loop (inside one: leave it)">⟲</button>
+          <button class="mini reloop" title="Reloop: back into the last loop (inside one: leave it)">Re</button>
           <span class="spacer"></span>
           <span class="label" title="Beat jump: the same place in the beat, this many beats on (inside a loop, the loop moves)">Jump</span>
           <button class="mini jump-back" title="Jump back">◀</button>
@@ -480,7 +456,6 @@
           <button class="mini key-up" title="Key up a semitone (tempo unchanged)">+</button>
           <button class="mini key-lock" title="Key lock: the tempo slider changes speed only, not pitch">Lock</button>
           <button class="mini key-match" title="Key match: the smallest shift that puts this deck in a key that mixes with the other deck, tuned to it (key lock comes on). Shift-click: the very same key.">Match</button>
-          </span>
         </div>
         <div class="row stemrow" title="Stems — real-time split of this deck into vocals, drums and instruments">
           <span class="label">Stems</span>

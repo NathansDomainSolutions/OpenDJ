@@ -2,6 +2,7 @@
 // keys (A minor and C# minor... see below), then drives the key and stem
 // controls and records what the UI shows. Used as a temporary entry point.
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');

@@ -5,7 +5,7 @@
 //
 // One channel:  sources → deck-fx → [stretch] → trim → auto gain → EQ → colour FX → (pre-fader:
 // meter, headphone cue) → fader → beat FX → crossfader → master.
-// The master:   decks + SFX → master volume → master beat FX → limiter → out (speakers, recorder, headphone mix).
+// The master:   decks → master volume → master beat FX → limiter → out (speakers, recorder, headphone mix).
 
 import { BeatGrid } from './beatgrid.js';
 import SignalsmithStretch from './lib/SignalsmithStretch.mjs';
@@ -68,9 +68,6 @@ export class Mixer {
     this.masterFx.source = () => Object.values(this.decks || {}).find((d) => d.playing && d.grid) || null;
     this.master.connect(this.masterFx.input);
     this.masterFx.output.connect(this.limiter);
-    this.sfx = ctx.createGain(); // SFX pads, on top of the decks but under the limiter
-    this.sfx.gain.value = 0.8;
-    this.sfx.connect(this.master);
     this.limiter.connect(this.masterAnalyser);
     this.out = this.masterAnalyser; // the finished master: speakers, recorder and the headphone mix take it from here
 
@@ -593,7 +590,7 @@ export class Deck {
       return false;
     }
     const t = this.ctx.currentTime + 0.005;
-    const tail = Math.max(1, (this.beatSeconds || 0.5) * 0.75) * 14;
+    const tail = Math.max(1.5, (this.beatSeconds || 0.5) * 0.75 * 14); // 14 repeats at 0.55 feedback: about −36 dB
     for (const n of names) {
       const e = this.stemEcho[n];
       clearTimeout(e.timer);

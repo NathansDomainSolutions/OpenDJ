@@ -4,6 +4,7 @@
 //   CDJ_AI_TRACK  path to an audio file (copied, never modified)
 //   CDJ_AI_MODEL  path to htdemucs_fp16weights.onnx
 const { app } = require('electron');
+require('../ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');

@@ -4,6 +4,7 @@
 // and the set review, and putting the decks back after the page crashes.
 // Run: electron --ozone-platform=headless --background test/pro-ui.cjs
 const { app, ipcMain } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -13,7 +14,6 @@ const { TRACKS, clickWav } = require('./sync-harness/wav.cjs');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oscardj-pro-ui-'));
 const recDir = path.join(tmp, 'recordings');
 app.setPath('userData', tmp);
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'headless');
 app.commandLine.appendSwitch('disable-audio-output');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 fs.writeFileSync(path.join(tmp, 'prefs.json'), JSON.stringify({ recFolder: recDir })); // recordings stay in the throwaway folder
@@ -22,7 +22,7 @@ const tracks = [['a', TRACKS[0], 'House'], ['b', TRACKS[5], 'House'], ['c', TRAC
   const file = path.join(tmp, `${id}.wav`);
   fs.writeFileSync(file, clickWav(t, 60));
   return { id, file, title: `Track ${id}`, artist: 'Test', genre, duration: 60, bpm: t.bpm, beatOffset: t.beatOffset, beatsPerBar: 4, downbeat: t.beatOffset,
-    gridSource: 'user', key: 21, keyVersion: 4, chroma: [1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0], tuning: 0, source: { kind: 'local' } };
+    gridSource: 'user', key: 21, keyVersion: 5, chroma: [1, 0, 0, 0, 1, 0, 0, 1, 0, 1, 0, 0], tuning: 0, source: { kind: 'local' } };
 });
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ version: 1, tracks }));
 
@@ -214,7 +214,7 @@ app.on('browser-window-created', (_e, win) => {
         await window.cdj.history.addPlay({ trackId: 'a', deck: 'A', at: t });
         await window.cdj.history.addPlay({ trackId: 'b', deck: 'B', at: t + 240000 });
         await window.cdj.history.addTransition({ at: t + 230000, secs: 20, beatMs: 1.2, worstMs: 3, keyFit: 'same', clashSecs: 0, bpm: 128, from: { id: 'a', title: 'Track a' }, to: { id: 'b', title: 'Track b' } }); })()`);
-      await js(`document.querySelector('.tab[data-tab="library"]').click()`);
+      await js(`document.querySelector('.vtab[data-view="mix"]').click()`);
       await js(`window.cdj.history.sessions().then((s) => window.__sessions = s)`);
       await wait(`window.__sessions?.length === 1 && window.__sessions[0].plays === 2`);
       ok('history keeps the set');

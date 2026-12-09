@@ -54,10 +54,12 @@ const GLOBAL = [
   ['snap', 'Snap on / off', press('#snapBtn')],
   ['phrase', 'Phrase Sync on / off', press('#phraseBtn')],
   ['record', 'Record on / off', press('#recBtn')],
-  ['libSearch', 'Search the library', () => {
-    $$('.tab')[0].click();
+  ['libSearch', 'Filter the library', () => {
+    $('.vtab[data-view="mix"]').click();
     $('#libFilter').focus();
   }],
+  ['findMusic', 'Find music (YouTube search)', () => $('.vtab[data-view="find"]').click()],
+  ['mixView', 'Back to the decks', () => $('.vtab[data-view="mix"]').click()],
   ['expand', 'Expand / collapse the library', press('#browseMax')],
   ['keys', 'Open this keyboard editor', press('#helpBtn')],
 ];

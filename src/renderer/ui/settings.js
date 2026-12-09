@@ -1,7 +1,8 @@
-﻿// Settings, themes, window layout, dialogs and tabs.
+// Settings, colours, window layout, dialogs and the Mix / Find music views.
 import { api, $, $$, mixer, group, DECKS, ACCENT, INK, state, escapeHtml, toast, cleanErr, store, pick, clamp, fourDecks } from './core.js';
 import { mvScreen } from './video.js';
 import { renderLibrary, attribution } from './library.js';
+import { setupMorphy } from './morphy.js';
 
 export function setupDialogs() {
   $('#creditsBtn').addEventListener('click', () => {
@@ -12,26 +13,32 @@ export function setupDialogs() {
   $('#copyCredits').addEventListener('click', () => navigator.clipboard.writeText($('#creditsText').value).then(() => toast('Credits copied.')));
 }
 
-export function setupTabs() {
-  const tabs = $$('.tab');
-  tabs.forEach((tab) =>
-    tab.addEventListener('click', () => {
-      tabs.forEach((t) => {
-        t.classList.toggle('on', t === tab);
-        t.setAttribute('aria-selected', String(t === tab));
-      });
-      $$('.panel').forEach((p) => p.classList.toggle('on', p.dataset.panel === tab.dataset.tab));
-      $('.tab-tools[data-for="library"]').hidden = tab.dataset.tab !== 'library';
-      if (tab.dataset.tab === 'cc') $('#ccQuery').focus();
-      if (tab.dataset.tab === 'library') renderLibrary(); // its match marks aren't kept up while it's hidden
-    }),
-  );
+/** Mix (decks + library) or Find music (YouTube search and downloads). Audio carries on either way. */
+export function setView(view) {
+  const v = view === 'find' ? 'find' : 'mix';
+  state.view = v;
+  for (const t of $$('.vtab')) {
+    t.classList.toggle('on', t.dataset.view === v);
+    t.setAttribute('aria-selected', String(t.dataset.view === v));
+  }
+  for (const el of $$('.view')) el.classList.toggle('on', el.dataset.view === v);
+  // The library only renders while it's on screen (its rows are measured).
+  $('.panel[data-panel="library"]').classList.toggle('on', v === 'mix');
+  if (v === 'find') $('#ccQuery').focus();
+  else renderLibrary(); // its match marks aren't kept up while it's hidden
+}
 
-  // Expand: the library / search panel covers the decks. Esc goes back.
+export function setupTabs() {
+  $$('.vtab').forEach((tab) => tab.addEventListener('click', () => setView(tab.dataset.view)));
+  setView('mix');
+
+  // Expand: the library covers the decks. Esc goes back.
   const max = $('#browseMax');
   const setMax = (on) => {
+    if (on) setView('mix');
     document.body.classList.toggle('browse-max', on);
-    max.textContent = on ? 'Collapse â¤¡' : 'Expand â¤¢';
+    max.textContent = on ? 'Collapse' : 'Expand';
+    max.classList.toggle('on', on);
   };
   max.addEventListener('click', () => setMax(!document.body.classList.contains('browse-max')));
   window.addEventListener('keydown', (e) => {
@@ -39,79 +46,32 @@ export function setupTabs() {
   });
 }
 
-// ------------------------------------------------------------------ themes and fonts
+// ------------------------------------------------------------------ colours
 
-// Canvas colours per theme. Every theme draws its waveforms on dark glass screens (see aero.css),
-// so these are all bright-on-dark: deck accents, text ink, the shade drawn over the played part,
-// and the three waveform bands.
-const OLD_THEMES = { dark: 'aero', aloe: 'meadow', mist: 'chrome' }; // names from before the Aero look
+// Canvas colours. Both themes draw the music on dark sunken screens (styles.css), so these are
+// bright-on-dark: deck accents, text ink, the shade over the played part, and the three
+// waveform bands (bass blue, mids amber, highs white).
 const THEMES = {
-  aero: { A: [64, 170, 255], B: [110, 214, 70], C: [255, 170, 50], D: [170, 130, 255], ink: '232,248,255', shade: '4,16,30',
-    bands: { low: [0, 140, 255], mid: [80, 228, 170], high: [236, 252, 255] } },
-  meadow: { A: [120, 220, 80], B: [80, 180, 255], C: [255, 190, 60], D: [255, 120, 190], ink: '236,255,236', shade: '5,20,9',
-    bands: { low: [40, 190, 90], mid: [200, 240, 90], high: [250, 255, 240] } },
-  aurora: { A: [47, 214, 195], B: [167, 139, 250], C: [90, 169, 255], D: [163, 230, 53], ink: '230,251,255', shade: '2,8,16',
-    bands: { low: [124, 92, 255], mid: [45, 212, 191], high: [226, 255, 250] } },
-  chrome: { A: [255, 140, 40], B: [40, 200, 235], C: [170, 130, 255], D: [150, 220, 60], ink: '241,246,250', shade: '8,12,18',
-    bands: { low: [255, 122, 0], mid: [0, 190, 225], high: [246, 248, 252] } },
-  cherry: { A: [255, 59, 92], B: [255, 163, 192], C: [201, 160, 255], D: [255, 209, 102], ink: '253,238,242', shade: '14,3,6',
-    bands: { low: [255, 59, 92], mid: [255, 196, 120], high: [255, 225, 235] } },
+  seven: { A: [70, 150, 255], B: [90, 205, 90], C: [255, 165, 60], D: [185, 140, 255], ink: '232,238,245', shade: '0,0,0',
+    bands: { low: [40, 130, 255], mid: [255, 176, 56], high: [245, 248, 255] } },
+  night: { A: [74, 156, 255], B: [84, 196, 84], C: [255, 165, 58], D: [180, 140, 255], ink: '232,238,245', shade: '0,0,0',
+    bands: { low: [40, 130, 255], mid: [255, 176, 56], high: [245, 248, 255] } },
 };
+// Earlier looks map onto the two that are left: the dark ones to Night.
+const OLD_THEMES = { aurora: 'night', cherry: 'night', dark: 'night' };
 
 function setTheme(name) {
-  const t = THEMES[name] ? name : THEMES[OLD_THEMES[name]] ? OLD_THEMES[name] : 'aero';
-  const { ink, shade, bands, light } = THEMES[t];
-  // Every button would otherwise fade its colours on its own: switch in one go (polish.css).
-  document.body.classList.add('theme-switching');
-  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('theme-switching')));
+  const t = THEMES[name] ? name : OLD_THEMES[name] || 'seven';
+  const { ink, shade, bands } = THEMES[t];
   document.body.dataset.theme = t;
   for (const n of DECKS) ACCENT[n] = THEMES[t][n];
-  Object.assign(INK, { ink, shade, bands, light: !!light });
+  Object.assign(INK, { ink, shade, bands, light: false });
   DECKS.forEach((n) => (state.overviewImg[n] = null)); // redraw overviews in the new colours
-  pick($$('.theme-card'), (c) => c.dataset.theme === t);
+  pick($$('#themeSeg button'), (b) => b.dataset.theme === t);
   store.set('theme', t);
 }
 
-/** Font setting: Aero (Istok Web, the default), Arial, Segoe UI, Playfair Display, Dancing Script, monospace. */
-function setFont(name) {
-  const f = ['aero', 'arial', 'segoe', 'playfair', 'script', 'mono'].includes(name) ? name : 'aero';
-  if (f === 'aero') delete document.body.dataset.font;
-  else document.body.dataset.font = f;
-  pick($$('.font-card'), (b) => b.dataset.font === f);
-  store.set('font', f);
-}
-
 // ------------------------------------------------------------------ layout
-
-const roundRect = (x1, y1, x2, y2, r) =>
-  `M${x1 + r} ${y1}H${x2 - r}A${r} ${r} 0 0 1 ${x2} ${y1 + r}V${y2 - r}A${r} ${r} 0 0 1 ${x2 - r} ${y2}H${x1 + r}A${r} ${r} 0 0 1 ${x1} ${y2 - r}V${y1 + r}A${r} ${r} 0 0 1 ${x1 + r} ${y1}Z`;
-
-// The middle (video, crossfader / XY pad) sits over the decks' inner edges: every deck
-// row it overlaps gives way on that side, so nothing hides under it.
-function fitNotch() {
-  const g = 8; // gap between the middle panel and the decks
-  const b = $('.mixer').getBoundingClientRect();
-  const m = { left: b.left - g, right: b.right + g, top: b.top - g, bottom: b.bottom + g };
-  for (const deck of $$('.console > .deck')) {
-    const left = deck.dataset.deck === 'A' || deck.dataset.deck === 'C';
-    // Cut the middle panel's footprint (plus the gap) out of the deck itself.
-    const d = deck.getBoundingClientRect();
-    const x1 = Math.max(-30, m.left - d.left), x2 = Math.min(d.width + 30, m.right - d.left);
-    const y1 = Math.max(-30, m.top - d.top), y2 = Math.min(d.height + 30, m.bottom - d.top);
-    deck.style.clipPath = x2 > x1 && y2 > y1 && deck.offsetParent
-      ? `path(evenodd, 'M-40 -40H${d.width + 40}V${d.height + 40}H-40Z ${roundRect(x1, y1, x2, y2, 22)}')`
-      : '';
-    for (const row of [deck.querySelector('.deck-head'), ...deck.querySelector('.deck-main').children]) {
-      row.style.marginLeft = row.style.marginRight = row.style.maxWidth = '';
-      if (deck.offsetParent === null) continue;
-      const r = row.getBoundingClientRect();
-      const give = r.bottom > m.top && r.top < m.bottom ? (left ? r.right - m.left : m.right - r.left) : 0;
-      if (give <= 0) continue;
-      row.style[left ? 'marginRight' : 'marginLeft'] = give + 'px';
-      row.style.maxWidth = `calc(100% - ${give}px)`; // the overview canvas is width: 100%
-    }
-  }
-}
 
 /**
  * Scale the whole UI with the window: one page zoom factor, so a small window shrinks
@@ -123,23 +83,20 @@ function fitToWindow() {
   const z = api.zoom.get();
   const w = window.innerWidth * z; // window size in unzoomed pixels
   const h = window.innerHeight * z;
-  const tall = (fourDecks() ? 902 : 764) + state.browserH;
-  const f = clamp(Math.min(w / 1340, h / tall), 0.55, 1.6);
+  // Height of everything but the library (toolbar, tabs, waveforms, decks, status bar) at zoom 1.
+  const tall = (fourDecks() ? 940 : 680) + state.browserH;
+  const f = clamp(Math.min(w / 1360, h / tall), 0.55, 1.6);
   if (Math.abs(f - z) > 0.01) api.zoom.set(Math.round(f * 100) / 100);
 }
 
 const BROWSER_H = { min: 200, max: 560, normal: 330 };
 
-/** Keeps the layout fitted: the notch, the page zoom, and the grip that resizes the library / search. */
+/** Keeps the layout fitted: the page zoom, and the grip that resizes the library. */
 export function setupLayout() {
-  let queued = false;
-  const ro = new ResizeObserver(() => {
-    if (!queued) requestAnimationFrame(() => ((queued = false), fitNotch()));
-    queued = true;
-  });
-  ro.observe($('.console'));
-  ro.observe($('.mixer'));
-  window.addEventListener('resize', () => requestAnimationFrame(fitToWindow));
+  // Where the window's chrome (toolbar and tabs) ends: an expanded library starts there.
+  const chromeTop = () => document.documentElement.style.setProperty('--chrome-top', `${Math.round($('.viewtabs').getBoundingClientRect().bottom)}px`);
+  new ResizeObserver(chromeTop).observe($('.topbar'));
+  window.addEventListener('resize', () => requestAnimationFrame(() => (fitToWindow(), chromeTop())));
 
   // The grip on top of the library / search: drag up for a longer list (the rest scales down to fit).
   const grip = $('.browser-grip');
@@ -194,8 +151,7 @@ function setDeckCount(n) {
 
 export function setupSettings() {
   $('#settingsBtn').addEventListener('click', () => $('#settingsDialog').showModal());
-  $$('.theme-card').forEach((c) => c.addEventListener('click', () => setTheme(c.dataset.theme)));
-  $$('.font-card').forEach((b) => b.addEventListener('click', () => setFont(b.dataset.font)));
+  $$('#themeSeg button').forEach((b) => b.addEventListener('click', () => setTheme(b.dataset.theme)));
   $$('#deckCountSeg button').forEach((b) => b.addEventListener('click', () => setDeckCount(Number(b.dataset.decks))));
 
   // Music videos: Show / Hide (hiding also pauses them).
@@ -243,7 +199,7 @@ export function setupSettings() {
     }
   });
 
-  // Output device: AudioContext.setSinkId routes the whole mix (decks + SFX).
+  // Output device: AudioContext.setSinkId routes the whole mix.
   const out = $('#setOutput');
   const listOutputs = async () => {
     const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audiooutput' && d.deviceId !== 'default' && d.deviceId !== 'communications');
@@ -274,12 +230,9 @@ export function setupSettings() {
   // Saved choices.
   store.remove('bg'); // an old background-picture setting (could be megabytes)
   setMv(store.get('musicVideos') !== 'off');
-  // The first start with the Aero look takes its font; Arial was only ever the old default.
-  if (store.get('look') !== 'aero') {
-    store.set('look', 'aero');
-    if (store.get('font') === 'arial') store.remove('font');
-  }
-  setFont(store.get('font', 'aero'));
+  store.remove('font'); // the font picker is gone: one clear system font
+  store.remove('look');
   setDeckCount(store.get('deckCount') === '4' ? 4 : 2);
-  setTheme(store.get('theme', 'aero'));
+  setTheme(store.get('theme', 'seven'));
+  setupMorphy();
 }

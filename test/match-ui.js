@@ -4,6 +4,7 @@
 // UI (settings, tabs, keyboard), and records what the UI shows.
 // Run: electron --no-sandbox test/match-ui.js <output folder>
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -150,23 +151,21 @@ app.on('browser-window-created', (_e, win) => {
       await sleep(300);
       report.kbSpace = await js(`['A','B'].map((n) => cdjDebug.mixer.decks[n].playing)`);
 
-      // The rest of the UI still answers: tabs, settings (theme, font, 4 decks), dialogs.
-      await click('.tab[data-tab="sfx"]');
-      report.sfxPads = await js(`document.querySelectorAll('#sfxGrid button').length`);
-      await click('.tab[data-tab="library"]');
+      // The rest of the UI still answers: the views, settings (colours, 4 decks), dialogs.
+      await click('.vtab[data-view="find"]');
+      report.findView = await js(`document.querySelector('#viewFind').classList.contains('on') && !document.querySelector('#viewMix').classList.contains('on')`);
+      await click('.vtab[data-view="mix"]');
       await click('#settingsBtn');
-      await click('.theme-card[data-theme="chrome"]');
-      await click('.font-card[data-font="mono"]');
+      await click('#themeSeg button[data-theme="night"]');
       await click('#deckCountSeg button[data-decks="4"]');
       await sleep(600);
-      report.settings = await js(`({ theme: document.body.dataset.theme, font: document.body.dataset.font, four: document.body.classList.contains('decks-4'),
-        themeChecked: document.querySelector('.theme-card[data-theme="chrome"]').getAttribute('aria-checked'), saved: [localStorage.theme, localStorage.font, localStorage.deckCount] })`);
+      report.settings = await js(`({ theme: document.body.dataset.theme, four: document.body.classList.contains('decks-4'),
+        themeChecked: document.querySelector('#themeSeg button[data-theme="night"]').getAttribute('aria-checked'), saved: [localStorage.theme, localStorage.deckCount] })`);
       await js(`document.querySelector('#settingsDialog').close()`);
       await sleep(400);
       await shot('match-3-four-decks.png');
       await click('#settingsBtn');
-      await click('.theme-card[data-theme="aurora"]');
-      await click('.font-card[data-font="arial"]');
+      await click('#themeSeg button[data-theme="seven"]');
       await click('#deckCountSeg button[data-decks="2"]');
       await js(`document.querySelector('#settingsDialog').close()`);
       await click('#helpBtn');

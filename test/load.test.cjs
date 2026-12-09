@@ -1,5 +1,6 @@
 // Drop full-length stereo songs into both decks and keep probing the renderer.
 const { app, ipcMain } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const { TRACKS, clickWav } = require('./sync-harness/wav.cjs');
@@ -30,7 +31,7 @@ const ids = ['first', 'replacement', 'second'];
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ version: 1, tracks: ids.map(id => ({
   id, file, title: id, artist: 'Drop regression', duration: seconds, bpm: 128,
   beatOffset: 0.123, downbeat: 0.123, beatsPerBar: 4, gridSource: 'user',
-  key: 0, keyVersion: 4, source: { kind: 'local' },
+  key: 0, keyVersion: 5, source: { kind: 'local' },
 })) }));
 const separations = [];
 const handle = ipcMain.handle.bind(ipcMain);

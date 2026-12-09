@@ -2,6 +2,7 @@
 // act (hold actions release on keyup), text boxes are left alone, and bindings survive a reload.
 //   npm run test:keys
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path'), assert = require('node:assert');
 const root = path.resolve(__dirname, '..');
 const { TRACKS, clickWav } = require(path.join(root, 'test/sync-harness/wav.cjs'));

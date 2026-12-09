@@ -91,7 +91,9 @@ const TARGET_ENV_RATE = 200; // onset envelope frames per second (approx.)
 /** Bumped when the grid maths change, so the app knows which stored grids to re-analyse. */
 export const ANALYSIS_VERSION = 3;
 /** Bumped when key detection changes, so stored keys (and chroma) are found again. */
-export const KEY_VERSION = 4;
+export const KEY_VERSION = 5;
+/** Key versions whose stored chroma is still good: their key can be re-scored from it without decoding the audio. */
+export const KEY_CHROMA_VERSIONS = [4];
 
 // Seconds added to a measured onset so a kick's attack sample is the beat (frames are
 // timestamped at their centre; the log-energy rise still peaks a little after the attack).
@@ -637,6 +639,9 @@ export const PITCH_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A'
 // harmonic is a fifth up, the 5th a major third up), which drags a raw chroma toward the
 // dominant. So, as in Gómez's audio key-finding, the profiles get the same overtones
 // folded in before they're compared with the audio.
+// The overtones decay by 0.85 per harmonic. Checked on 114 real tracks against Essentia
+// (2026-12): 0.6 left the dominant pull in (13 keys a fifth off, 8 major/minor swaps);
+// 0.85 halves both, and anything from 0.8 to 0.95 does about as well.
 const KK_MAJOR = [0.1652, 0.0475, 0.0829, 0.0669, 0.0999, 0.0927, 0.0529, 0.1316, 0.0522, 0.0744, 0.0694, 0.0643];
 const KK_MINOR = [0.1724, 0.04, 0.0761, 0.121, 0.0507, 0.0888, 0.0488, 0.1272, 0.087, 0.0518, 0.0761, 0.0598];
 const HARMONIC_INTERVALS = [0, 0, 7, 0, 4, 7]; // harmonics 1–6, in semitones above the note (mod 12)
@@ -649,8 +654,9 @@ function withOvertones(profile, decay = 0.6) {
   }
   return out;
 }
-const MAJOR_PROFILE = withOvertones(KK_MAJOR);
-const MINOR_PROFILE = withOvertones(KK_MINOR);
+const OVERTONE_DECAY = 0.85;
+const MAJOR_PROFILE = withOvertones(KK_MAJOR, OVERTONE_DECAY);
+const MINOR_PROFILE = withOvertones(KK_MINOR, OVERTONE_DECAY);
 
 /**
  * Keys are numbers 0–23: tonic pitch class (C = 0) + 12 for minor.
@@ -816,7 +822,15 @@ function correlate(a, b) {
 export function detectKey(mono, sampleRate) {
   if (mono.length / sampleRate < 5) return null;
   const { chroma, tuning } = chromagram(mono, sampleRate);
-  if (chroma.every((v) => v === 0)) return null;
+  return keyFromChroma(chroma, tuning);
+}
+
+/**
+ * The key a 12-bin chroma (C first, any scale) is in: the same result as detectKey, from a
+ * chroma already measured (a track's stored one, say). null when there's no clear key.
+ */
+export function keyFromChroma(chroma, tuning = 0) {
+  if (!chroma || chroma.length !== 12 || chroma.every((v) => !(v > 0))) return null;
   const scores = [];
   for (let tonic = 0; tonic < 12; tonic++) {
     for (const [mode, profile] of [[0, MAJOR_PROFILE], [12, MINOR_PROFILE]]) {

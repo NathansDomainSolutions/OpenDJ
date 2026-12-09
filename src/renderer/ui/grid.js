@@ -36,7 +36,6 @@ export function renderHotcues(name) {
     btn.title = c
       ? `Hot cue ${i + 1}${c.name ? ` “${c.name}”` : ''} at ${fmtTime(c.pos, true)}${c.loop ? `, a ${+c.loop.toFixed(3)}-beat loop` : ''} (right-click: name, colour, delete)`
       : `Set hot cue ${i + 1}${mixer.decks[name].loop ? ' (saves the loop)' : ''}`;
-    if (btn.dataset.key) btn.title += ` [${btn.dataset.key}]`;
   });
 }
 

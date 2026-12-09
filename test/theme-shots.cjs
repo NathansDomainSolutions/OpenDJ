@@ -1,10 +1,12 @@
 // Screenshots of the real UI in every theme, for looking at a design change before shipping it.
 // Boots the app with a disposable library of synthetic tracks (never the user's library),
-// loads and plays two decks, then saves PNGs to out/shots/.
+// loads and plays two decks, then saves PNGs to out/shots/. The window opens on workspace 9.
+//
 //
 //   npm run shots [-- --only aero,cherry --size 1360x860]
 'use strict';
 const { app, ipcMain } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,7 +18,6 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'oscardj-shots-'));
 const out = path.resolve(__dirname, '../out/shots');
 fs.mkdirSync(out, { recursive: true });
 app.setPath('userData', tmp);
-if (process.platform === 'linux') app.commandLine.appendSwitch('ozone-platform', 'headless'); // no window on the desktop
 app.commandLine.appendSwitch('disable-audio-output');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // An off-screen window is throttled: its CSS transitions never finish and the shots show
@@ -100,24 +101,22 @@ app.on('browser-window-created', (_event, win) => {
       await click('#deckA .lp[data-beats="4"]');
       await click('#deckB .fx[data-fx="reverb"] .fx-name');
       await sleep(1500);
-      const themes = (await js(`[...document.querySelectorAll('.theme-card')].map((c) => c.dataset.theme)`)).filter((t) => !ONLY.length || ONLY.includes(t));
+      const themes = (await js(`[...document.querySelectorAll('#themeSeg button')].map((c) => c.dataset.theme)`)).filter((t) => !ONLY.length || ONLY.includes(t));
       for (const theme of themes) {
-        await click(`.theme-card[data-theme="${theme}"]`);
+        await click(`#themeSeg button[data-theme="${theme}"]`);
         await shot(theme);
       }
       const first = themes[0];
-      await click(`.theme-card[data-theme="${first}"]`);
+      await click(`#themeSeg button[data-theme="${first}"]`);
       await click('#settingsBtn');
       await shot(`${first}-settings`);
       await js(`document.querySelector('#settingsDialog').close()`);
       await click('#helpBtn');
       await shot(`${first}-help`);
       await js(`document.querySelector('#helpDialog').close()`);
-      await click('.tab[data-tab="cc"]');
+      await click('.vtab[data-view="find"]');
       await shot(`${first}-search`);
-      await click('.tab[data-tab="sfx"]');
-      await shot(`${first}-sfx`);
-      await click('.tab[data-tab="library"]');
+      await click('.vtab[data-view="mix"]');
       await click('#deckCountSeg [data-decks="4"]');
       await click('tr[data-id="t3"] [data-load="C"]');
       await wait(loaded('C'));

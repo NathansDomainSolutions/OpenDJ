@@ -1,5 +1,6 @@
 // Real renderer/IPC checks with a disposable library; never opens the user's library.
 const { app, ipcMain } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -21,7 +22,7 @@ const chroma = [1, 0, 0.1, 0, 0.8, 0.2, 0, 0.7, 0, 0.2, 0, 0.1];
 fs.writeFileSync(path.join(tmp, 'library.json'), JSON.stringify({ version: 1, tracks:
   ['slow', 'fast', 'other'].map(id => ({ id, file, title: id, artist: 'Test', duration: 40,
     bpm: 128, beatOffset: 0, beatsPerBar: 4, downbeat: 0, gridSource: 'user',
-    key: 0, chroma, tuning: id === 'other' ? 0.2 : -0.1, keyVersion: 4, source: { kind: 'local' } }))
+    key: 0, chroma, tuning: id === 'other' ? 0.2 : -0.1, keyVersion: 5, source: { kind: 'local' } }))
 }));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const handle = ipcMain.handle.bind(ipcMain);
@@ -84,8 +85,8 @@ app.on('browser-window-created', (_event, win) => {
       await wait(`!!window.cdjDebug.mixer.decks.C.buffer`);
       await click('#deckC .play');
       await sleep(400);
-      const meter = await js(`document.querySelector('.strip[data-deck="C"] .meter-peak').style.bottom`);
-      assert.ok(meter && !meter.includes('NaN'), 'four-deck peak meter has a finite position');
+      const meter = await js(`document.querySelector('.strip[data-deck="C"] .meter-peak').style.transform`);
+      assert.ok(/^translateY\(-?[\d.]+%\)$/.test(meter), 'four-deck peak meter has a finite position: ' + meter);
       await click('#deckCountSeg [data-decks="2"]');
       assert.equal(await js('window.cdjDebug.mixer.decks.C.playing'), false, 'hidden deck stops');
       await click('#deckB .play');

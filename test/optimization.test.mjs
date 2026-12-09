@@ -83,7 +83,6 @@ const mixerContext = vm.createContext({ console, URL, Math, XF_SIDE: { A: 'L', B
   Deck: class { constructor(_m, name) { this.name = name; this.xfade = { gain: { setTargetAtTime() {} } }; } attachFx() {} attachScratch() {} },
 });
 vm.runInContext(engineSource.slice(engineSource.indexOf('export class Mixer'), engineSource.indexOf('export class Deck')).replace('export ', '').replaceAll('import.meta.url', "'file:///engine.js'") + '\nglobalThis.mixer = new Mixer();', mixerContext);
-assert.equal(mixerContext.mixer.sfx.target, mixerContext.mixer.master, 'master volume controls the sound pads');
 assert.equal(mixerContext.mixer.master.target, mixerContext.mixer.masterFx.input, 'the master runs through the master FX');
 assert.equal(mixerContext.mixer.masterFx.output.target, mixerContext.mixer.limiter, 'and then the limiter');
 assert.equal(mixerContext.mixer.phonesRoute.mode, 'off', 'headphones are off until set up');

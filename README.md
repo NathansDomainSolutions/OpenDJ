@@ -12,6 +12,38 @@ A two- or four-deck DJ app for your own music and web tracks, with yt-dlp built 
 > order), with a details strip showing exactly what was searched and an **Expand** button for more room. The
 > search problems are written up in `docs/search-issues/`.
 
+## What's new in 0.6.0-beta: a classic look, Find music on its own page, Morphy
+
+### A classic desktop look
+- **Windows 7-style interface.** Grey 3D buttons, group boxes, a tab strip, a white list-view library and a status bar replace the glass, bubbles, gloss and glows. No blur, no animated backgrounds, no web fonts: the app uses your system font and draws far less every frame.
+- **Two themes:** **Classic** (light, the default) and **Night** (dark), in Settings → Look. A saved Aero, Meadow, Chrome, Aurora or Cherry choice becomes Classic (Aurora and the other dark themes become Night). The Font setting is gone.
+- **The status bar** shows what each deck is playing (▶ or ❚❚, title, BPM) and the latest message.
+- Buttons say what they do: **Settings**, **Keys**, **Expand**, **Re** (reloop), **OK**.
+
+### Find music has its own page
+- YouTube search and link downloads moved from the library's tab to a **Find music** tab next to **Mix**, so the decks screen is just decks and library. While you're on Find music the decks keep playing but their waveforms aren't drawn.
+- The library is always in view under the decks; the master FX moved into the mixer column.
+
+### The SFX pads are gone
+- The SFX tab (air horn, sirens, lasers…) and its sound bus are removed.
+
+### Effects fixed
+- **Spiral** no longer builds up to over four times the level of the dry track (its shrinking delay made a resonating comb); it now stays close to the dry level.
+- **The colour knob** (filter, and the others) is fully bypassed at its centre: at the centre the filters used to stay in the signal path and still coloured the sound slightly.
+- **Roll** bound to a key holds while the key is held and stops on release, instead of latching on.
+- **Echo out** rings out for a length set by the track's tempo (about ten beats) instead of a fixed time.
+- `test/beat-fx/` renders every effect offline and checks each one changes the sound, stays at a sane level and switches off cleanly.
+
+### Better keys, checked on real songs
+- Key detection was tested on 118 real tracks against Essentia (three key profiles). The overtone model now decays more slowly (0.85 per harmonic, was 0.6), which takes out most of the pull toward the dominant: agreement went from 49 to 63 of the 114 tracks Essentia is sure of, with half as many keys a fifth off and half as many major / minor swaps.
+- Existing libraries are re-keyed from the stored chroma when the library opens: no re-decoding.
+
+### Morphy
+- **Settings → Fun → Morphy lightning.** When it's on, pressing Play on a stopped deck strikes lightning across the screen, plays a very loud thunderclap and flashes Paul Morphy's portrait (1859, public domain). **Test it** shows it once. The thunder goes straight to the limiter, past the master volume: it's loud on purpose.
+
+### Faster
+- Script time while two decks play is down about 25% and the app loads faster; GPU compositing work is much lower without blur and glows.
+
 ## What's new in 0.5.4-beta: bind your own keys
 
 - **Every keyboard shortcut is now yours to set.** The old fixed keys (X / Z / C, the number row, Q / W, space and the rest) are gone, so nothing fires by accident. The **⌨** button in the top bar opens the key editor: Global and Deck A–D tabs, about 40 actions per deck including the grid tools (**Alt**, ÷2, ×2, Tap, Beat 1) and key controls. Click a box, press a key, with Ctrl / Alt / Shift if you like. Held actions (cue, nudge, reverse) hold while the key is down. Keys are bound by position, so they stay put on any keyboard layout.

@@ -19,6 +19,7 @@
 // maths is checked by `node test/sync-harness/selftest.cjs`.
 'use strict';
 const { app } = require('electron');
+require('../ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const Module = require('node:module');
 const { TRACKS, clickWav } = require('./wav.cjs');

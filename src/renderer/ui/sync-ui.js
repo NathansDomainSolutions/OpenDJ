@@ -7,6 +7,7 @@ import { $, mixer, group, DECKS, partnerDeck, heardKey, state, toast, ui, saveTr
 import { renderLibrary } from './library.js';
 import { renderTempo, renderKeys, syncTempoSlider, fmtSemis } from './deck.js';
 import { secPerCssPx } from './waves.js';
+import { onPlayPressed } from './morphy.js';
 
 // ---------------------------------------------------------------- snap
 
@@ -53,6 +54,7 @@ export function setupSync() {
 /** Play / pause. A synced deck starts on the clock's beat — with Phrase on, on the next phrase. */
 export function togglePlay(name) {
   const deck = mixer.decks[name];
+  if (!deck.playing && deck.buffer) onPlayPressed();
   if (deck.playing || !group.has(deck)) return deck.toggle();
   const plan = group.startPlan(deck) || {};
   deck.play((phraseOn() && phrasePlan(deck)) || plan);

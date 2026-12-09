@@ -1,7 +1,7 @@
 // OpenDJ — the page's entry point: builds the UI from the modules in ui/ and starts the frame loop.
 import { api, mixer, DECKS, state, toast } from './ui/core.js';
 import { buildDeck, renderTempo, renderKeys, renderStems } from './ui/deck.js';
-import { buildMixer, setupSfx } from './ui/mixer-ui.js';
+import { buildMixer, setupMasterFx } from './ui/mixer-ui.js';
 import { frame, setupZoom } from './ui/waves.js';
 import { refreshLibrary, setupLibrary, setupWindowDrop } from './ui/library.js';
 import { renderHotcues } from './ui/grid.js';
@@ -16,6 +16,7 @@ import { setupOnAir } from './ui/onair.js';
 import { loadToDeck } from './ui/load.js';
 import { setupReview } from './ui/review.js';
 import { setupClockOut } from './ui/clock-out.js';
+import { setupStatusBar } from './ui/statusbar.js';
 
 setupSync();
 DECKS.forEach(buildDeck);
@@ -32,7 +33,8 @@ setupAiChip();
 setupVideoScreen();
 setupLayout();
 setupSettings();
-setupSfx();
+setupMasterFx();
+setupStatusBar();
 setupOnAir();
 setupLive({ loadToDeck });
 setupReview();

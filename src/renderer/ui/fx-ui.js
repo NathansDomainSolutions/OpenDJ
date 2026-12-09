@@ -96,12 +96,26 @@ export function buildFxSlots(box, chain, { key, master = false }) {
     });
     el.addEventListener('keydown', (e) => {
       const s = chain.state[pill.type];
-      if (e.key === 'Enter' || e.key === ' ') toggle();
+      if (pill.type === 'roll' && (e.key === 'Enter' || e.key === ' ')) {
+        if (!e.repeat && !s.on) chain.set('roll', { on: true });
+        render();
+      } else if (e.key === 'Enter' || e.key === ' ') toggle();
       else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') setAmount(s.amount + 0.05);
       else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') setAmount(s.amount - 0.05);
       else return;
       e.preventDefault();
       e.stopPropagation(); // don't also move the crossfader or toggle playback
+    });
+    el.addEventListener('keyup', (e) => {
+      if (pill.type !== 'roll' || (e.key !== 'Enter' && e.key !== ' ')) return;
+      chain.set('roll', { on: false });
+      render();
+    });
+    el.addEventListener('blur', () => {
+      if (pill.type === 'roll' && chain.state.roll?.on) {
+        chain.set('roll', { on: false });
+        render();
+      }
     });
     el.addEventListener('click', (e) => {
       const rate = e.target.closest('.fx-rate');

@@ -3,6 +3,7 @@
 // view (so 50,000 tracks scroll like 50), search with a little language (library-rules.js),
 // headphone preview, a track editor, and the marks for what mixes with the deck on air.
 import { keyName, camelot, wheel, hasKey } from '../key.js';
+import { keyFromChroma, KEY_VERSION, KEY_CHROMA_VERSIONS } from '../analysis.js';
 import { mixFit } from '../match.js';
 import { parseQuery, matchesQuery, smartFilter, findDuplicates, SMART_FIELDS, SMART_OPS } from '../library-rules.js';
 import { parseKeyText } from '../key-text.js';
@@ -28,6 +29,28 @@ export async function refreshLibrary() {
   state.byId = new Map(state.tracks.map((t) => [t.id, t]));
   await refreshSide();
   await loadView();
+  rekeyFromChroma();
+}
+
+/**
+ * Keys found by a detector whose chroma is still good are scored again straight from the stored
+ * chroma: no audio to decode, so the whole library gets the better keys at once.
+ */
+let rekeying = false;
+async function rekeyFromChroma() {
+  if (rekeying) return;
+  const old = state.tracks.filter((t) => KEY_CHROMA_VERSIONS.includes(t.keyVersion) && Array.isArray(t.chroma) && t.chroma.length === 12);
+  if (!old.length) return;
+  rekeying = true;
+  try {
+    for (const t of old) {
+      const k = keyFromChroma(t.chroma, t.tuning || 0);
+      await saveTrack(t, { key: k ? k.key : -1, keyVersion: KEY_VERSION });
+    }
+    renderLibrary();
+  } finally {
+    rekeying = false;
+  }
 }
 
 // ---------------------------------------------------------------- matching

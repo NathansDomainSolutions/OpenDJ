@@ -4,6 +4,7 @@
 // and that a failing track doesn't take the process down.
 // Run: xvfb-run electron test/stems-gpu.js   (needs python3 with numpy and soundfile)
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');

@@ -5,6 +5,7 @@
 // Env: CDJ_SR (decode rate, default 48000), CDJ_BASELINE (per-track JSON of an older detector,
 // default %TEMP%/cdj-eval-baseline.json), CDJ_EVAL_OUT (results file).
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

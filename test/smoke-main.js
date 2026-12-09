@@ -2,6 +2,7 @@
 // track onto deck A, plays it, and saves screenshots + console output.
 // Run: xvfb-run electron test/smoke-main.js <outDir>
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -90,7 +91,7 @@ app.on('browser-window-created', (_e, win) => {
       await sleep(2500);
       report.playing = await js(`({ elapsedA: document.querySelector('#deckA .elapsed').textContent, bpmB: document.querySelector('#deckB .bpm-eff').textContent, rateB: document.querySelector('#deckB .rate').textContent, hotcueSet: document.querySelector('#deckA .hc[data-i="0"]').classList.contains('set'), loopOn: document.querySelector('#deckA .lp[data-beats="4"]').classList.contains('on'), playOn: document.querySelector('#deckA .play').classList.contains('on') })`);
       fs.writeFileSync(path.join(outDir, 'smoke-decks.png'), (await win.webContents.capturePage()).toPNG());
-      await js(`document.querySelector('.tab[data-tab="cc"]').click(); document.querySelector('#ccQuery').value = 'lofi beat'; document.querySelector('#ccSearchForm').requestSubmit()`);
+      await js(`document.querySelector('.vtab[data-view="find"]').click(); document.querySelector('#ccQuery').value = 'lofi beat'; document.querySelector('#ccSearchForm').requestSubmit()`);
       await sleep(process.env.CDJ_FAKE_YTDLP ? 1500 : 6000);
       report.ccStatus = await js(`document.querySelector('#ccStatus').textContent`);
       report.ccResults = await js(`[...document.querySelectorAll('.cc-item .ttl')].map(e => e.textContent)`);

@@ -239,10 +239,14 @@ export class FxChain {
     glide(this.pp.send.gain, pp.on ? 1 : 0, 0.005);
     glide(this.pp.fb.gain, 0.3 + 0.5 * pp.amount);
     glide(this.pp.ret.gain, 0.5 + 0.4 * pp.amount);
+    // Spiral: the repeats climb as the delay shortens, which turns the loop into a comb filter
+    // that piles up on any steady note. Feedback stays under 0.8 and the return shrinks as the
+    // feedback grows, so it builds without slamming the limiter.
     const sp = st.spiral;
-    glide(this.spiral.send.gain, sp.on ? 1 : 0, 0.005);
-    glide(this.spiral.fb.gain, sp.on ? 0.7 + 0.22 * sp.amount : 0.55, sp.on ? 0.03 : 0.4);
-    glide(this.spiral.ret.gain, 0.55 + 0.35 * sp.amount);
+    const spFb = sp.on ? 0.5 + 0.28 * sp.amount : 0.45;
+    glide(this.spiral.send.gain, sp.on ? 0.8 : 0, 0.005);
+    glide(this.spiral.fb.gain, spFb, sp.on ? 0.03 : 0.4);
+    glide(this.spiral.ret.gain, (0.35 + 0.4 * sp.amount) * (1 - 0.5 * spFb));
 
     const rv = st.reverb;
     glide(this.rvSend.gain, rv.on ? 1 : 0, 0.01);
@@ -325,11 +329,11 @@ export class ColorFx {
     this.output = ctx.createGain();
     this.hp = ctx.createBiquadFilter();
     this.hp.type = 'highpass';
-    this.hp.frequency.value = 10;
+    this.hp.frequency.value = 0; // 0 Hz high-pass and a Nyquist low-pass are exact pass-throughs
     this.hp.Q.value = 0.9;
     this.lp = ctx.createBiquadFilter();
     this.lp.type = 'lowpass';
-    this.lp.frequency.value = 22000;
+    this.lp.frequency.value = ctx.sampleRate / 2;
     this.lp.Q.value = 0.9;
     this.dry = ctx.createGain();
     this.input.connect(this.hp).connect(this.lp).connect(this.dry).connect(this.output);
@@ -401,16 +405,21 @@ export class ColorFx {
     const off = a < 0.02;
     const lpTo = (k) => 22000 * Math.pow(k / 22000, a); // a → 0: open; a → 1: k Hz
     const hpTo = (k) => 10 * Math.pow(k / 10, a);
+    // Centred, the dry filters are exact pass-throughs (a 22 kHz low-pass still dulls the top
+    // and shifts its phase). They jump there only when the knob is back in the middle.
+    const nyq = this.ctx.sampleRate / 2;
+    const setLp = (f) => (f >= nyq ? (this.lp.frequency.cancelScheduledValues(t), this.lp.frequency.setValueAtTime(nyq, t)) : glide(this.lp.frequency, f));
+    const setHp = (f) => (f <= 0 ? (this.hp.frequency.cancelScheduledValues(t), this.hp.frequency.setValueAtTime(0, t)) : glide(this.hp.frequency, f));
     // The dry path's own filter: the whole effect for Filter, a lighter touch for Crush and Noise.
     if (this.type === 'filter') {
-      glide(this.lp.frequency, this.x < -0.02 ? lpTo(150) : 22000);
-      glide(this.hp.frequency, this.x > 0.02 ? hpTo(6000) : 10);
+      setLp(this.x < -0.02 ? lpTo(150) : nyq);
+      setHp(this.x > 0.02 ? hpTo(6000) : 0);
     } else if (this.type === 'crush' || this.type === 'noise') {
-      glide(this.lp.frequency, this.x < -0.02 ? lpTo(this.type === 'crush' ? 1500 : 900) : 22000);
-      glide(this.hp.frequency, this.x > 0.02 ? hpTo(this.type === 'crush' ? 2000 : 600) : 10);
+      setLp(this.x < -0.02 ? lpTo(this.type === 'crush' ? 1500 : 900) : nyq);
+      setHp(this.x > 0.02 ? hpTo(this.type === 'crush' ? 2000 : 600) : 0);
     } else {
-      glide(this.lp.frequency, 22000);
-      glide(this.hp.frequency, 10);
+      setLp(nyq);
+      setHp(0);
     }
     if (this.type === 'filter') return glide(this.dry.gain, 1);
     if (!off && !this.wet) this.wet = this.build();

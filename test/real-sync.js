@@ -4,6 +4,7 @@
 // where the cross-correlation peaks (0 ms = the beats land together) and how sharp it is.
 // Run: electron --no-sandbox test/real-sync.js <output folder> <track A> <track B> [more pairs…]
 const { app } = require('electron');
+require('./ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const os = require('node:os');

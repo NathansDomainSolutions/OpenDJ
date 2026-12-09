@@ -1,5 +1,6 @@
 // Temporary app entry: opens the deck-fx test page in a hidden window and saves the results.
 const { app, BrowserWindow } = require('electron');
+require('../ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');

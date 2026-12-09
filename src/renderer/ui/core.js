@@ -95,6 +95,8 @@ export function toast(message, kind = 'info') {
   el.className = `toast ${kind === 'error' ? 'error' : ''}`;
   el.textContent = message;
   $('#toasts').append(el);
+  const sb = $('#sbMsg');
+  if (sb) sb.textContent = message;
   setTimeout(() => {
     el.classList.add('leaving');
     setTimeout(() => el.remove(), 200);

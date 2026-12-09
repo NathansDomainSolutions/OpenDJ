@@ -408,7 +408,8 @@ function drawBeatGap(name) {
 
 export function frame() {
   const now = drawTime();
-  for (const name of activeDecks()) {
+  // On the Find music page the decks are out of sight: only the master meter needs drawing.
+  for (const name of state.view === 'find' ? [] : activeDecks()) {
     const deck = mixer.decks[name];
     const d = ui[name];
     const pos = deck.playing ? deck.positionAt(now) : deck.position;

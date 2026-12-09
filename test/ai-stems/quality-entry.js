@@ -1,6 +1,7 @@
 // Temporary app entry: compares cached AI stems against the original track.
 // Env: CDJ_AI_TRACK (original audio), CDJ_AI_STEMS (folder with drums/bass/other/vocals.wav)
 const { app, BrowserWindow } = require('electron');
+require('../ws9.cjs'); // windows open on workspace 9, never the desktop in use
 const path = require('node:path');
 const fs = require('node:fs');
 
