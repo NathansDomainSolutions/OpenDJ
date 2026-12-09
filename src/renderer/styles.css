@@ -315,7 +315,7 @@ body.no-mv .console { --mw: 176px; }
 /* Narrow decks (small windows, four decks): row labels go and buttons tighten, so nothing spills into the mixer. */
 .deck-main { container-type: inline-size; }
 @container (max-width: 660px) {
-  .row > .label { display: none; }
+  .row > .label:not(.stemrow .label) { display: none; }
   .row { gap: 3px; }
   .mini { padding: 0 4px; }
   .loops .lp { min-width: 20px; padding: 0 2px; }
@@ -361,7 +361,15 @@ body.no-mv .console { --mw: 176px; }
 .key-read[data-fit='clash']::before { background: var(--bad); box-shadow: none; }
 
 .stemrow .label { min-width: 60px; }
-.stemrow .label.ai { color: var(--accent); font-weight: 600; }
+/* The stems row's label doubles as the AI status badge: plain "Stems", amber "AI 42%" while it's made, green "AI ✓" once in use. */
+.stemrow .label { min-width: 44px; text-align: center; font-size: 11px; padding: 2px 4px; border: 1px solid transparent; border-radius: 2px; white-space: nowrap; }
+.stemrow .label.busy { background: #fff1c4; border-color: #d9a400; color: #6b4b00; font-weight: 600; }
+.stemrow .label.ai { background: #d8f5dc; border-color: #3aa457; color: #12602a; font-weight: 600; }
+body[data-theme='night'] .stemrow .label.busy { background: #4a3a10; border-color: #b08a20; color: #ffd76a; }
+body[data-theme='night'] .stemrow .label.ai { background: #173d22; border-color: #3aa457; color: #8ce0a0; }
+.lib .c-ai { width: 40px; text-align: center; font-size: 11px; }
+.lib td.c-ai.done { color: #2a9a48; font-weight: 700; }
+.lib td.c-ai.busy { color: #b07d00; font-weight: 600; }
 .stem { flex: 1; height: 22px; position: relative; font-size: 11px; }
 .stem.off { color: var(--dim); text-decoration: line-through; background: var(--panel-3); }
 .stem.part { color: var(--muted); }

@@ -79,7 +79,7 @@ async function main() {
     const track = { id: 'test' };
     const ctx = vm.createContext({
       api: { stems: { status: async () => ({ available: true, ready: false }), separate: async () => { separated++; } } },
-      state: { stemJobs: new Map() }, DECKS: [], mixer: { decks: {} },
+      state: { stemJobs: new Map(), stemsReady: new Set() }, DECKS: [], mixer: { decks: {} }, renderAiCell() {},
       toModelPcm: async () => [new Float32Array(1), new Float32Array(1)],
       loadAiStems: async () => { cached++; }, renderStems() {}, toast() {}, console,
     });

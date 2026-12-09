@@ -27,9 +27,28 @@ let ghosts = new Map(); // history rows whose track has since left the library
 export async function refreshLibrary() {
   state.tracks = await api.library.list();
   state.byId = new Map(state.tracks.map((t) => [t.id, t]));
+  state.stemsReady = new Set(await api.stems.readyIds().catch(() => []));
   await refreshSide();
   await loadView();
   rekeyFromChroma();
+}
+
+/** The library's AI cell for a track: ✓ when its AI stems are done, the progress while they're being made. */
+export function aiCell(id) {
+  const job = state.stemJobs.get(id);
+  if (job) return { text: job.total ? `${Math.round((100 * job.done) / job.total)}%` : '…', cls: 'busy', tip: 'AI stems being made' };
+  if (state.stemsReady.has(id)) return { text: '✓', cls: 'done', tip: 'AI stems done' };
+  return { text: '', cls: '', tip: 'No AI stems yet: made when the track is loaded on a deck' };
+}
+
+/** Update one track's AI cell in place (progress ticks shouldn't re-render the whole table). */
+export function renderAiCell(id) {
+  const td = document.querySelector(`#libBody tr[data-id="${CSS.escape(id)}"] .c-ai`);
+  if (!td) return;
+  const c = aiCell(id);
+  td.textContent = c.text;
+  td.className = `c-ai ${c.cls}`;
+  td.title = c.tip;
 }
 
 /**
@@ -240,6 +259,7 @@ function rowHtml(t) {
     <td class="num${fit?.near ? ' fit' : ''}" title="${escapeHtml(tempoTip)}">${t.bpm ? Number(t.bpm).toFixed(1) : ''}</td>
     <td class="c-key${fit?.key ? ` fit fit-${fit.key}` : ''}" title="${escapeHtml(keyTip)}">${escapeHtml(camelot(t.key))} <span class="dim">${escapeHtml(keyName(t.key))}</span></td>
     <td class="num">${fmtTime(t.duration)}</td>
+    ${((c) => `<td class="c-ai ${c.cls}" title="${c.tip}">${c.text}</td>`)(aiCell(t.id))}
     <td class="c-rate" data-rate>${t.ghost ? '' : stars(t.rating || 0)}</td>
     <td class="c-genre" title="${escapeHtml(t.genre || '')}">${escapeHtml(t.genre || '')}</td>
     <td class="num c-plays">${t.plays || ''}</td>

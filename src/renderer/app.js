@@ -3,7 +3,7 @@ import { api, mixer, DECKS, state, toast } from './ui/core.js';
 import { buildDeck, renderTempo, renderKeys, renderStems } from './ui/deck.js';
 import { buildMixer, setupMasterFx } from './ui/mixer-ui.js';
 import { frame, setupZoom } from './ui/waves.js';
-import { refreshLibrary, setupLibrary, setupWindowDrop } from './ui/library.js';
+import { refreshLibrary, setupLibrary, setupWindowDrop, renderAiCell } from './ui/library.js';
 import { renderHotcues } from './ui/grid.js';
 import { setupAiChip } from './ui/load.js';
 import { setupCc, setupYtdlpChip } from './ui/search.js';
@@ -49,6 +49,7 @@ api.stems.onProgress(({ trackId, done, total }) => {
   if (!state.stemJobs.has(trackId)) return;
   state.stemJobs.set(trackId, { done, total });
   DECKS.forEach(renderStems);
+  renderAiCell(trackId);
   if (done === 1) state.renderAiChip?.(); // shows GPU / CPU once the model is running
 });
 mixer.fxReady.then((ok) => {

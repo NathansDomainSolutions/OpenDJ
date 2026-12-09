@@ -72,6 +72,7 @@ export const state = {
   results: [], // search results
   jobs: new Map(), // jobId -> { el, url }
   stemJobs: new Map(), // trackId -> { done, total } while AI stems are being made
+  stemsReady: new Set(), // trackIds whose AI stems are done (cached)
 };
 
 // ------------------------------------------------------------------ helpers

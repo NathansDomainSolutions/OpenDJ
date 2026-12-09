@@ -4,7 +4,7 @@ import { mixToMono, ANALYSIS_VERSION, KEY_VERSION, LOUDNESS_VERSION } from '../a
 import { api, $, mixer, DECKS, activeDecks, state, toast, cleanErr, ui, saveTrack } from './core.js';
 import { doSync } from './sync-ui.js';
 import { renderDeckState, renderStems } from './deck.js';
-import { hideDropOverlay, importFiles } from './library.js';
+import { hideDropOverlay, importFiles, renderAiCell } from './library.js';
 import { canLoad, applyAutoGain } from './live.js';
 import { trackEnergy, detectPhrases, markVocals, PHRASE_VERSION } from '../phrases.js';
 
@@ -245,6 +245,7 @@ async function prepareAiStems(name, track, buffer) {
     if (st.ready) return await loadAiStems(name, track.id);
     if (state.stemJobs.has(track.id)) return;
     state.stemJobs.set(track.id, { done: 0, total: 0 });
+    renderAiCell(track.id);
     state.renderAiChip?.();
     DECKS.forEach(renderStems);
     const [left, right] = await toModelPcm(buffer);
@@ -252,6 +253,7 @@ async function prepareAiStems(name, track, buffer) {
     if (!loaded().length) return state.stemJobs.delete(track.id); // swapped out already: nothing to separate for
     await api.stems.separate(track.id, left, right);
     state.stemJobs.delete(track.id);
+    state.stemsReady.add(track.id);
     for (const n of loaded()) await loadAiStems(n, track.id);
     toast(`AI stems ready for “${track.title}”.`);
   } catch (err) {
@@ -260,6 +262,7 @@ async function prepareAiStems(name, track, buffer) {
     toast(`AI stems failed: ${cleanErr(err)} — using DSP stems.`, 'error');
   } finally {
     DECKS.forEach(renderStems);
+    renderAiCell(track.id);
     state.renderAiChip?.();
   }
 }

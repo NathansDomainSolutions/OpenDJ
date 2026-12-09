@@ -410,8 +410,9 @@ export function renderStems(name) {
   const label = ui[name].stemLabel;
   const job = state.stemJobs.get(deck.track?.id);
   label.classList.toggle('ai', !!deck.aiStems);
+  label.classList.toggle('busy', !deck.aiStems && !!job);
   if (deck.aiStems) {
-    label.textContent = 'Stems · AI';
+    label.textContent = 'AI ✓';
     label.title = 'Using AI-separated stems for this track (HT-Demucs).';
   } else if (job) {
     label.textContent = job.total ? `AI ${Math.round((100 * job.done) / job.total)}%` : 'AI …';

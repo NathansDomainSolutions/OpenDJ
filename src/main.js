@@ -826,6 +826,15 @@ function registerIpc() {
     return { available: setup.available || !!gpuSetup(), ready: !!cachedStems(id), busy: stemJobs.has(id) };
   });
 
+  // Which tracks have their AI stems done (for the library's AI column).
+  ipcMain.handle('stems:readyIds', () => {
+    let names = [];
+    try {
+      names = fs.readdirSync(path.join(paths.root, 'stems'));
+    } catch {}
+    return library.tracks.filter((t) => names.includes(safeId(t.id)) && cachedStems(t.id)).map((t) => t.id);
+  });
+
   ipcMain.handle('stems:setup', () => {
     const s = stemSetup();
     const gpu = gpuSetup();

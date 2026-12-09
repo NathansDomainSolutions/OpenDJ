@@ -80,6 +80,7 @@ contextBridge.exposeInMainWorld('cdj', {
   },
   stems: {
     status: (id) => ipcRenderer.invoke('stems:status', id),
+    readyIds: () => ipcRenderer.invoke('stems:readyIds'),
     setup: () => ipcRenderer.invoke('stems:setup'),
     downloadModel: () => ipcRenderer.invoke('stems:downloadModel'),
     onModelProgress: (fn) => {
