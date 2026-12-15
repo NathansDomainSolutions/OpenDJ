@@ -2,7 +2,7 @@
 // Run with the app's Electron as Node: ELECTRON_RUN_AS_NODE=1 "OscarDJ.exe" bench.js <runtimeDir> <model.onnx> [cpu|dml]
 const path = require('node:path');
 const [runtimeDir, modelPath, provider = 'cpu'] = process.argv.slice(2);
-const ort = require(path.join(runtimeDir, 'node_modules', 'onnxruntime-node'));
+const ort = require(require('node:fs').existsSync(path.join(runtimeDir, 'package.json')) ? runtimeDir : path.join(runtimeDir, 'node_modules', 'onnxruntime-node'));
 
 const SEG = 343980; // 7.8 s at 44.1 kHz, fixed by the export
 
@@ -36,6 +36,8 @@ const SEG = 343980; // 7.8 s at 44.1 kHz, fixed by the export
     times.push(Date.now() - s);
   }
   const stems = out[session.outputNames[0]];
+  require('node:assert/strict').deepEqual(stems.dims, [1, 4, 2, SEG]);
+  require('node:assert/strict').ok(stems.data.every(Number.isFinite), 'all stem samples must be finite');
   const mem = process.memoryUsage();
   console.log(`runs ms: ${times.join(', ')}  → real-time factor ${(Math.min(...times) / 7800).toFixed(2)} (a 4-min track ≈ ${Math.round((Math.min(...times) / 7800) * 240)} s)`);
   console.log(`output dims ${stems.dims}  rss ${Math.round(mem.rss / 1e6)} MB`);

@@ -37,13 +37,17 @@ const unheld = () => (hold ? new Promise((r) => released.push(r)) : null);
 
 // The graphics card (DirectML) when it can hold the model, else the CPU.
 // CPU settings, measured on a Snapdragon X Plus (8 cores): memory arena off cuts
-// RAM from ~4.8 GB to ~0.5 GB; 4 threads is fastest and leaves cores for audio and the UI.
+// RAM from ~4.8 GB to ~0.5 GB; arena reuse is faster when RAM allows (see below).
+// Four threads leaves cores for audio and the UI.
 // Bigger processors get more: half the logical cores, between 4 and 8.
 // Memory pattern off: with it on (and the arena off) the runtime asks for every
 // intermediate result as one multi-gigabyte block. On Linux that request goes to
 // Electron's own allocator, which aborts the whole app instead of serving it.
 const CPU_THREADS = Math.min(8, Math.max(4, Math.floor(require('os').availableParallelism() / 2)));
-const CPU_OPTIONS = { executionProviders: ['cpu'], graphOptimizationLevel: 'all', enableCpuMemArena: false, enableMemPattern: false, intraOpNumThreads: CPU_THREADS };
+// Snapdragon X Plus: arena reuse cut warm inference from 10.5 s to 6.9 s, using ~2.7 GB.
+// Keep the low-memory path on smaller machines and Linux (Electron allocator limit).
+const CPU_ARENA = process.platform === 'win32' && process.arch === 'arm64' && require('os').totalmem() >= 12 * 1024 ** 3;
+const CPU_OPTIONS = { executionProviders: ['cpu'], graphOptimizationLevel: 'all', enableCpuMemArena: CPU_ARENA, enableMemPattern: false, intraOpNumThreads: CPU_THREADS };
 async function getSession() {
   if (session) return session;
   ort = require(workerData.runtimePath);
