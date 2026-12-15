@@ -242,7 +242,7 @@ async function prepareAiStems(name, track, buffer) {
   try {
     const st = await api.stems.status(track.id);
     if (!st.available) return; // not installed: DSP stems only
-    if (st.ready) return await loadAiStems(name, track.id);
+    if (st.ready) return name ? await loadAiStems(name, track.id) : undefined;
     if (state.stemJobs.has(track.id)) return;
     state.stemJobs.set(track.id, { done: 0, total: 0 });
     renderAiCell(track.id);
@@ -250,7 +250,7 @@ async function prepareAiStems(name, track, buffer) {
     DECKS.forEach(renderStems);
     const [left, right] = await toModelPcm(buffer);
     const loaded = () => DECKS.filter((n) => mixer.decks[n].track?.id === track.id);
-    if (!loaded().length) return state.stemJobs.delete(track.id); // swapped out already: nothing to separate for
+    if (name && !loaded().length) return state.stemJobs.delete(track.id); // swapped out already: nothing to separate for
     await api.stems.separate(track.id, left, right);
     state.stemJobs.delete(track.id);
     state.stemsReady.add(track.id);
@@ -357,17 +357,22 @@ export function prepareInBackground(ids, onProgress = () => {}) {
         const track = await api.library.get(id);
         if (track && !track.missing) {
           const want = { grid: needsAnalysis(track), key: needsKey(track), loudness: needsLoudness(track) };
-          if (want.grid || want.key || want.loudness) {
+          const stems = await api.stems.status(id);
+          const wantStems = stems.available && !stems.ready;
+          if (want.grid || want.key || want.loudness || wantStems) {
             const buffer = await decodeTrack(await api.library.audioUrl(id), () => true);
-            const channels = [];
-            for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
-            const mono = channels.length === 1 ? channels[0].slice() : mixToMono(channels);
-            const result = await analyse('prepare', mono, buffer.sampleRate, { want });
-            const patch = analysisPatch(track, buffer, result, want);
-            const energy = trackEnergy(result.wave);
-            if (energy) patch.energy = energy;
-            const listed = state.tracks.find((t) => t.id === id) || track;
-            if (Object.keys(patch).length) await saveTrack(listed, patch);
+            if (wantStems) await prepareAiStems(null, track, buffer);
+            if (want.grid || want.key || want.loudness) {
+              const channels = [];
+              for (let c = 0; c < buffer.numberOfChannels; c++) channels.push(buffer.getChannelData(c));
+              const mono = channels.length === 1 ? channels[0].slice() : mixToMono(channels);
+              const result = await analyse('prepare', mono, buffer.sampleRate, { want });
+              const patch = analysisPatch(track, buffer, result, want);
+              const energy = trackEnergy(result.wave);
+              if (energy) patch.energy = energy;
+              const listed = state.tracks.find((t) => t.id === id) || track;
+              if (Object.keys(patch).length) await saveTrack(listed, patch);
+            }
           }
         }
       } catch (err) {

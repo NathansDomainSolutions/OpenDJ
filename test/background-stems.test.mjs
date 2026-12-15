@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const source = fs.readFileSync('src/renderer/ui/load.js', 'utf8');
+const code = source.slice(source.indexOf('let backgroundRun = null;'), source.indexOf('/** Decode a file for')) .replace('export function', 'function');
+const calls = [];
+const context = { DECKS: [], mixer: {}, api: { library: { get: async id => ({ id }), audioUrl: async id => id }, stems: { status: async id => ({ available: true, ready: id === 'cached' }) } }, needsAnalysis: () => false, needsKey: () => false, needsLoudness: () => false, decodeTrack: async id => { calls.push(id); return {}; }, prepareAiStems: async (name, track) => { assert.equal(name, null); calls.push('stem:' + track.id); }, setTimeout: fn => fn(), console };
+vm.createContext(context);
+await vm.runInContext(code + '\nprepareInBackground(["uncached", "cached"])', context);
+assert.deepEqual(calls, ['uncached', 'stem:uncached']);
+console.log('PASS background prepares AI for already analysed tracks and skips cached audio');

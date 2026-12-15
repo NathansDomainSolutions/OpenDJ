@@ -736,7 +736,7 @@ async function relocate() {
 }
 
 async function analyseAll() {
-  const todo = state.tracks.filter((t) => !t.missing && (t.bpm == null || t.lufs === undefined || t.key == null));
+  const todo = state.tracks.filter((t) => !t.missing);
   if (!todo.length) return toast('Every track is analysed.');
   toast(`Analysing ${todo.length} track${todo.length === 1 ? '' : 's'} in the background. It pauses while a deck plays.`);
   prepareInBackground(todo.map((t) => t.id), (done, total) => {
@@ -888,7 +888,7 @@ export function setupLibrary() {
   $('#moreMenu').addEventListener('click', () =>
     popMenu($('#moreMenu'), [
       { label: 'Export everything for Rekordbox (XML)…', title: 'Prepare here, play on club CDJs: Rekordbox reads this file and puts it on a USB stick', onClick: () => exportRekordbox(null) },
-      { label: 'Analyse the whole library', title: 'Tempo, beat grid, key and loudness for every track, in the background', onClick: analyseAll },
+      { label: 'Analyse the whole library', title: 'AI stems, tempo, beat grid, key and loudness for every track, in the background', onClick: analyseAll },
       { label: 'Find moved files…', onClick: relocate },
       { separator: true },
       { label: 'Open download folder', onClick: () => api.library.openFolder() },
